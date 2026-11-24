@@ -2,6 +2,8 @@
 
 public class Goal
 {
+    public const int DescriptionMaxLength = 500;
+
     public int Id { get; init; }
     public string Name { get; private set; }
     public string? Description { get; private set; }
@@ -59,7 +61,14 @@ public class Goal
         {
             return null;
         }
-        return description.Trim();
+        description = description.Trim();
+
+        if (description.Length > DescriptionMaxLength)
+        {
+            throw new ArgumentException($"Description should be {DescriptionMaxLength} characters and lower");
+        }
+
+        return description;
     }
 
     internal void AssignUser(User user)

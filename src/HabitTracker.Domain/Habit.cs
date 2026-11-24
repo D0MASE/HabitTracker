@@ -2,6 +2,8 @@
 
 public class Habit
 {
+    public const int DescriptionMaxLength = 500;
+
     public int Id { get; init; }
     public string Name { get; private set; }
     public string? Description { get; private set; }
@@ -40,7 +42,14 @@ public class Habit
         {
             return null;
         }
-        return description.Trim();
+        description = description.Trim();
+
+        if (description.Length > DescriptionMaxLength)
+        {
+            throw new ArgumentException($"Description should be {DescriptionMaxLength} characters and lower");
+        }
+
+        return description;
     }
 
     public void ChangeDescription(string? description)
@@ -77,11 +86,11 @@ public class Habit
         WeeklyReward = CheckWeeklyReward(weeklyReward);
     }
 
-    public void AddCompletion(DateOnly date)
+    public void AddCompletion(DateOnly date, string? note)
     {
         if (_habitCompletions.Any(competion => competion.Date.Equals(date)))
             throw new ArgumentException("This Habit was already completed on the selected day");
-        _habitCompletions.Add(new HabitCompletion(date, this));
+        _habitCompletions.Add(new HabitCompletion(date, this, note));
     }
 
     internal void AssignGoal(Goal goal)

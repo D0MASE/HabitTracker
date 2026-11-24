@@ -13,5 +13,8 @@ public sealed class HabitCompletionConfiguration : IEntityTypeConfiguration<Habi
         builder
             .HasIndex(completion => new { completion.HabitId, completion.Date })
             .IsUnique();
+        builder
+            .Property(completion => completion.Note)
+            .HasMaxLength(HabitCompletion.NoteMaxLength);
     }
 }

@@ -29,5 +29,8 @@ public sealed class HabitConfiguration : IEntityTypeConfiguration<Habit>
         builder
             .Property(habit => habit.WeeklyReward)
             .HasPrecision(6, 2);
+        builder
+            .Property(habit => habit.Description)
+            .HasMaxLength(Habit.DescriptionMaxLength);
     }
 }

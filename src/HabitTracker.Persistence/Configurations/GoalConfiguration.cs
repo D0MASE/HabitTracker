@@ -19,5 +19,9 @@ public sealed class GoalConfiguration : IEntityTypeConfiguration<Goal>
             .Property(goal => goal.Name)
             .HasMaxLength(100)
             .IsRequired();
+        builder
+            .Property(goal => goal.Description)
+            .HasMaxLength(Goal.DescriptionMaxLength);
+
     }
 }

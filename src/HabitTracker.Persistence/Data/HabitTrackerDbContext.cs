@@ -15,4 +15,10 @@ public sealed class HabitTrackerDbContext : DbContext
     public DbSet<Goal> Goals => Set<Goal>();
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<HabitCompletion> HabitCompletions => Set<HabitCompletion>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(HabitTrackerDbContext).Assembly);
+    }
 }
