@@ -1,5 +1,4 @@
-using HabitTracker.Persistence.Data;
-using Microsoft.EntityFrameworkCore;
+using HabitTracker.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,9 +8,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException("Connection string "
             + "Default not found.");
 
-builder.Services.AddDbContext<HabitTrackerDbContext>(
-    options => options.UseNpgsql(connectionString) 
-);
+builder.Services.AddPersistence(connectionString);
 
 var app = builder.Build();
 
