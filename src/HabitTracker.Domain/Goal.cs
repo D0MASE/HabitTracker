@@ -3,6 +3,7 @@
 public class Goal
 {
     public const int DescriptionMaxLength = 500;
+    public const int NameMaxLength = 100;
 
     public int Id { get; init; }
     public string Name { get; private set; }
@@ -52,7 +53,13 @@ public class Goal
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name cannot be empty.");
-        return name.Trim();
+        name = name.Trim();
+        if(name.Length > NameMaxLength)
+        {
+            throw new ArgumentException($"Name should be {NameMaxLength} characters and lower");
+        }
+
+        return name;
     }
 
     private string? CheckDescription(string? description)
