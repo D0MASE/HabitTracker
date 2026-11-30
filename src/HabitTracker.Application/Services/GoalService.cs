@@ -1,4 +1,5 @@
 ﻿using HabitTracker.Application.Interfaces;
+using HabitTracker.Application.Models;
 using HabitTracker.Application.Models.Goals;
 using HabitTracker.Domain;
 
@@ -18,8 +19,8 @@ public sealed class GoalService
     public async Task<GoalResponse?> GetByIdAsync(int goalId, CancellationToken cancellationToken)
     {
         Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
-        
-        if(goal is null)
+
+        if (goal is null)
         {
             return null;
         }
@@ -39,7 +40,7 @@ public sealed class GoalService
     public async Task<bool> DeleteAsync(int goalId, CancellationToken cancellationToken)
     {
         Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
-        if(goal is null)
+        if (goal is null)
         {
             return false;
         }
@@ -62,6 +63,21 @@ public sealed class GoalService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ToResponse(goal);
+    }
+
+    public async Task<PagedResponse<GoalResponse>> GetAllAsync(
+    int userId, GoalQuery query, CancellationToken cancellationToken)
+    {
+        var (goals, totalCount) = await _goalRepository.GetPageByUserIdAsync(
+            userId, query.Page, query.PageSize, cancellationToken);
+
+        return new PagedResponse<GoalResponse>
+        {
+            Items = goals.Select(goal => ToResponse(goal)).ToList(),
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
     }
 
     private static GoalResponse ToResponse(Goal goal)

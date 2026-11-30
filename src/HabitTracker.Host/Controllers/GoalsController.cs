@@ -1,6 +1,6 @@
-﻿using HabitTracker.Application.Models.Goals;
+﻿using HabitTracker.Application.Models;
+using HabitTracker.Application.Models.Goals;
 using HabitTracker.Application.Services;
-using HabitTracker.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HabitTracker.Host.Controllers;
@@ -23,7 +23,7 @@ public sealed class GoalsController : ControllerBase
     public async Task<ActionResult<GoalResponse>> GetById(int goalId, CancellationToken cancellationToken)
     {
         GoalResponse? goal = await _goalService.GetByIdAsync(goalId, cancellationToken);
-        if(goal is null)
+        if (goal is null)
         {
             return NotFound();
         }
@@ -46,7 +46,7 @@ public sealed class GoalsController : ControllerBase
     public async Task<IActionResult> Delete(int goalId, CancellationToken cancellationToken)
     {
         bool result = await _goalService.DeleteAsync(goalId, cancellationToken);
-        if(!result)
+        if (!result)
         {
             return NotFound();
         }
@@ -60,11 +60,23 @@ public sealed class GoalsController : ControllerBase
     public async Task<ActionResult<GoalResponse>> Update(int goalId, UpdateGoalRequest request, CancellationToken cancellationToken)
     {
         GoalResponse? goal = await _goalService.UpdateAsync(goalId, request, cancellationToken);
-        if(goal is null)
+        if (goal is null)
         {
             return NotFound();
         }
         return Ok(goal);
     }
 
+
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [HttpGet]
+    public async Task<ActionResult<PagedResponse<GoalResponse>>> GetAll(
+    [FromQuery] GoalQuery query, CancellationToken cancellationToken)
+    {
+        PagedResponse<GoalResponse> goals = await _goalService.GetAllAsync(
+            TemporaryUserId, query, cancellationToken);
+
+        return Ok(goals);
+    }
 }

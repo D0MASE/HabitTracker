@@ -25,11 +25,20 @@ internal sealed class GoalRepository : IGoalRepository
             .FirstOrDefaultAsync(goal => goal.Id == goalId, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Goal>> GetByUserIdAsync(int userId, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<Goal> Items, int TotalCount)> GetPageByUserIdAsync(int userId, int page, int pageSize, CancellationToken cancellationToken)
     {
-        return await _dbContext.Goals
-            .Where(goal => goal.UserId == userId)
+        IQueryable<Goal> query = _dbContext.Goals
+            .Where(goal => goal.UserId == userId);
+
+        int totalCount = await query.CountAsync(cancellationToken);
+
+        List<Goal> items = await query
+            .OrderBy(goal => goal.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
     }
 
     public void Remove(Goal goal)
