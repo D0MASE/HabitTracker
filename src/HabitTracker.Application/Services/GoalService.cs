@@ -7,10 +7,12 @@ namespace HabitTracker.Application.Services;
 public sealed class GoalService
 {
     private readonly IGoalRepository _goalRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public GoalService(IGoalRepository goalRepository)
+    public GoalService(IGoalRepository goalRepository, IUnitOfWork unitOfWork)
     {
         _goalRepository = goalRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<GoalResponse?> GetByIdAsync(int goalId, CancellationToken cancellationToken)
@@ -22,6 +24,21 @@ public sealed class GoalService
             return null;
         }
 
+        return ToResponse(goal);
+    }
+
+    public async Task<GoalResponse> CreateAsync(int userId, CreateGoalRequest request, CancellationToken cancellationToken)
+    {
+        Goal goal = new Goal(userId, request.Name, request.Description);
+
+        await _goalRepository.AddAsync(goal, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ToResponse(goal);
+    }
+
+    private static GoalResponse ToResponse(Goal goal)
+    {
         return new GoalResponse
         {
             Id = goal.Id,

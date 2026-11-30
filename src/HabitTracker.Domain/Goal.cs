@@ -15,10 +15,11 @@ public class Goal
 
     public IReadOnlyCollection<Habit> Habits => _habits.AsReadOnly();
 
-    public Goal(string name, string? description)
+    public Goal(int userId, string name, string? description)
     {
         Name = CheckName(name);
         Description = CheckDescription(description);
+        UserId = CheckUserId(userId);
     }
 
     public void ChangeName(string name)
@@ -78,13 +79,12 @@ public class Goal
         return description;
     }
 
-    internal void AssignUser(User user)
+    private int CheckUserId(int userId)
     {
-        ArgumentNullException.ThrowIfNull(user);
-        if (User is not null)
+        if(userId <= 0)
         {
-            throw new InvalidOperationException("User is already assigned to the goal");
+            throw new ArgumentException($"User id must be positive");
         }
-        User = user;
+        return userId;
     }
 }

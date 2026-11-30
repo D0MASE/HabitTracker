@@ -27,26 +27,6 @@ public class User
     {
         NickName = CheckNickName(nickName);
     }
-
-    public void AddGoal(Goal goal)
-    {
-        ArgumentNullException.ThrowIfNull(goal);
-        if (_goals.Contains(goal))
-        {
-            throw new ArgumentException("This goal is already added");
-        }
-        goal.AssignUser(this);
-        _goals.Add(goal);
-    }
-
-    public void RemoveGoal(Goal goal)
-    {
-        ArgumentNullException.ThrowIfNull(goal);
-
-        if (!_goals.Remove(goal))
-            throw new ArgumentException("Goal was not found.");
-    }
-
     private string NormalizeEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
