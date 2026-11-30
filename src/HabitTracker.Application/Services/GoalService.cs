@@ -36,6 +36,33 @@ public sealed class GoalService
 
         return ToResponse(goal);
     }
+    public async Task<bool> DeleteAsync(int goalId, CancellationToken cancellationToken)
+    {
+        Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
+        if(goal is null)
+        {
+            return false;
+        }
+        _goalRepository.Remove(goal);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<GoalResponse?> UpdateAsync(int goalId, UpdateGoalRequest request, CancellationToken cancellationToken)
+    {
+        Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
+        if (goal is null)
+        {
+            return null;
+        }
+
+        goal.ChangeName(request.Name);
+        goal.ChangeDescription(request.Description);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ToResponse(goal);
+    }
 
     private static GoalResponse ToResponse(Goal goal)
     {
