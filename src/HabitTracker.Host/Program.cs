@@ -82,11 +82,10 @@ if (app.Environment.IsDevelopment())
         options.SwaggerEndpoint("/openapi/v1.json", "HabitTracker API"));
 }
 
-// On the server HTTPS is enforced by the hosting proxy, so redirecting is needed only locally.
-if (app.Environment.IsDevelopment())
-{
-    app.UseHttpsRedirection();
-}
+// No HTTP -> HTTPS redirect: API clients (Postman, fetch) drop the Authorization header
+// when following a redirect to another origin, so every call would end with 401.
+// On the server HTTPS is enforced by the hosting proxy (Render); locally both
+// http://localhost:5073 and https://localhost:7010 work directly.
 
 app.UseCors();
 app.UseAuthentication();
