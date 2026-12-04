@@ -1,0 +1,84 @@
+/* All CSS animations of the app (@keyframes) are here. */
+
+/* Modal background fades in. */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Modal window grows from slightly smaller and lower. */
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Toast message slides in from the right. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(110%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Loading spinner. */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Skeleton placeholder: a light stripe moves across while data is loading. */
+@keyframes shimmer {
+  from { background-position: -400px 0; }
+  to { background-position: 400px 0; }
+}
+
+/* Completed day circle "pops". */
+@keyframes pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+/* Progress bar fills from the left. */
+@keyframes grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Landing page image floats up and down. */
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+
+/* Lists appear smoothly after loading. */
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, #eceef5 0%, #f7f8fc 40%, #eceef5 80%);
+  background-size: 800px 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+.fade-in { animation: fade-in 300ms ease; }
+
+/* Each card of a list appears a little later than the previous one. */
+.card-grid > .card,
+.stats-grid > .card {
+  animation: slide-up 350ms ease both;
+}
+
+.card-grid > .card:nth-child(2), .stats-grid > .card:nth-child(2) { animation-delay: 50ms; }
+.card-grid > .card:nth-child(3), .stats-grid > .card:nth-child(3) { animation-delay: 100ms; }
+.card-grid > .card:nth-child(4), .stats-grid > .card:nth-child(4) { animation-delay: 150ms; }
+.card-grid > .card:nth-child(n + 5) { animation-delay: 200ms; }
+
+/* Respect users who turned off animations in their OS settings. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

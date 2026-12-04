@@ -19,12 +19,17 @@ public sealed class AuthController : ApiControllerBase
     private readonly AuthService _authService;
     private readonly ICurrentUser _currentUser;
     private readonly IWebHostEnvironment _environment;
+    private readonly SameSiteMode _cookieSameSite;
 
-    public AuthController(AuthService authService, ICurrentUser currentUser, IWebHostEnvironment environment)
+    public AuthController(
+        AuthService authService, ICurrentUser currentUser, IWebHostEnvironment environment, IConfiguration configuration)
     {
         _authService = authService;
         _currentUser = currentUser;
         _environment = environment;
+        // Strict by default (the React app is served from the same site as the API).
+        // "None" would be needed only if the client called the API from another domain.
+        _cookieSameSite = configuration.GetValue("Auth:RefreshCookieSameSite", SameSiteMode.Strict);
     }
 
     [HttpPost("register")]
@@ -135,7 +140,7 @@ public sealed class AuthController : ApiControllerBase
             // Sent only over HTTPS. Locally over plain http (Postman, localhost) it is allowed in Development.
             Secure = !_environment.IsDevelopment() || Request.IsHttps,
             // Not sent with requests started from other sites -> protects /refresh from CSRF.
-            SameSite = SameSiteMode.Strict,
+            SameSite = _cookieSameSite,
             Path = RefreshCookiePath,
             Expires = expires
         };

@@ -41,3 +41,7 @@ appsettings.Development.json
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Node / React client
+node_modules/
+client/dist/

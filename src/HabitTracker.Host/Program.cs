@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Threading.RateLimiting;
 using HabitTracker.Application;
 using HabitTracker.Application.Interfaces;
@@ -18,7 +19,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Connection string 'Default' not found.");
 
-builder.Services.AddPersistence(connectionString);
+builder.Services.AddPersistence(ConnectionStringParser.Normalize(connectionString));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -56,7 +57,19 @@ builder.Services
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
         new JsonStringEnumConverter(allowIntegerValues: false)));
 
+// In production the app runs behind a proxy (Render) that terminates HTTPS.
+// The proxy tells the original scheme and client IP in X-Forwarded-* headers;
+// without this Request.IsHttps would be false and the rate limiter would see only the proxy's IP.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 app.UseExceptionHandler();
 // Empty error responses (401, 403, 404 for an unknown route, 405, 429) also get a ProblemDetails body.
@@ -69,12 +82,20 @@ if (app.Environment.IsDevelopment())
         options.SwaggerEndpoint("/openapi/v1.json", "HabitTracker API"));
 }
 
-app.UseHttpsRedirection();
+// On the server HTTPS is enforced by the hosting proxy, so redirecting is needed only locally.
+if (app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
+
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
+
+// Used by the hosting provider to check that the API is alive.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 // Test accounts are created only when a password is configured (Seed:Password / env Seed__Password).
 // In Development a known default is used, so the app works right after cloning.

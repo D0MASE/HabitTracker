@@ -1,0 +1,90 @@
+/*
+ * Responsive layout. Breakpoints (max-width media queries):
+ *   1024px - tablets: fewer columns;
+ *    768px - phones: hamburger menu instead of the horizontal menu, one column.
+ * To change the mobile breakpoint, change 768px below.
+ */
+
+@media (max-width: 1024px) {
+  /* Not enough room for the logo text and all menu items: show only the logo icon. */
+  .brand span { display: none; }
+  .main-nav__link { padding: 8px 10px; }
+
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .features { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 768px) {
+  .container { padding: 0 16px; }
+  .site-main { padding: 20px 0 40px; }
+
+  /* Hamburger button appears, the menu becomes a drop-down panel under the header. */
+  .hamburger { display: inline-flex; }
+
+  .main-nav {
+    position: absolute;
+    top: var(--header-height);
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 10px 16px 16px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    box-shadow: var(--shadow);
+    /* Closed: moved up and invisible; opening animates it down. */
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-12px);
+    transition: opacity 200ms ease, transform 200ms ease, visibility 200ms;
+  }
+
+  .main-nav--open {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  .main-nav__link {
+    padding: 12px;
+    font-size: 1.05rem;
+  }
+
+  /* In the mobile header there is room for the logo text again (the menu is hidden). */
+  .brand span { display: inline; font-size: 0.98rem; }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero,
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .hero__image { order: -1; max-width: 340px; margin: 0 auto; }
+  .auth-image { display: none; }
+
+  .features,
+  .stats-grid,
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .card-grid { grid-template-columns: 1fr; }
+
+  .site-footer__inner {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .profile-card dl { grid-template-columns: 1fr; gap: 2px; }
+  .profile-card dd { margin-bottom: 10px; }
+
+  .modal__footer { flex-direction: column-reverse; }
+  .modal__footer .btn { width: 100%; }
+
+  .toolbar .field { flex: 1 1 100%; }
+}

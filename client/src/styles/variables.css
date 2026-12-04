@@ -1,0 +1,31 @@
+/* One colour palette and set of sizes for the whole app. Change a value here -> it changes everywhere. */
+:root {
+  --color-primary: #4f46e5;
+  --color-primary-dark: #3730a3;
+  --color-primary-soft: #eef2ff;
+  --color-accent: #f59e0b;
+  --color-accent-soft: #fef3c7;
+  --color-success: #16a34a;
+  --color-success-soft: #dcfce7;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
+
+  --color-bg: #f5f6fb;
+  --color-surface: #ffffff;
+  --color-border: #e3e5ef;
+  --color-text: #1e2135;
+  --color-muted: #6b7088;
+
+  /* Custom font (installed with npm i @fontsource/nunito, imported in main.jsx). */
+  --font-family: 'Nunito', system-ui, sans-serif;
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 22px;
+  --shadow-sm: 0 1px 3px rgb(30 33 53 / 0.08);
+  --shadow: 0 8px 24px rgb(30 33 53 / 0.08);
+  --shadow-lg: 0 20px 48px rgb(30 33 53 / 0.18);
+
+  --header-height: 68px;
+  --transition: 180ms ease;
+}

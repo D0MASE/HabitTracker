@@ -233,3 +233,23 @@ Ryšys tarp .NET aplinkos ir MySQL serverio vykdomas naudojant TCP/IP.
    | admin@habittracker.lt | Admin |
 
 4. Visi endpoint'ai su testais: `postman/HabitTracker.postman_collection.json` (Collection Runner).
+
+### Kliento (React) paleidimas
+
+```powershell
+cd client
+npm install
+npm run dev
+```
+
+Atidaryti http://localhost:3000. Vite proxy `/api` užklausas perduoda API (`http://localhost:5073`), todėl naršyklei klientas ir API yra tas pats adresas (refresh cookie `SameSite=Strict` veikia be CORS). Kitą API adresą galima nurodyti faile `client/.env.development.local`: `API_PROXY_TARGET=http://localhost:5080`.
+
+## Talpinimas (Render)
+
+Visa infrastruktūra aprašyta faile `render.yaml` (Blueprint):
+
+- `habittracker-db` – PostgreSQL duomenų bazė;
+- `habittracker-api` – API Docker konteineris (`Dockerfile`), `Jwt__Key` sugeneruojamas Render, `Seed__Password` įvedamas ranka;
+- `habittracker-web` – React statinis puslapis; `/api/*` užklausos persiunčiamos į API (rewrite), todėl naršyklė mato vieną domeną.
+
+Diegimas: Render → **New → Blueprint** → pasirinkti šį GitHub repozitoriją → įvesti `Seed__Password` → **Apply**. Jei API gauna kitą adresą nei `https://habittracker-api.onrender.com`, jį reikia pakeisti `render.yaml` rewrite taisyklėje.

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 360" role="img" aria-label="Tikslas su strėle">
+  <circle cx="200" cy="180" r="160" fill="#eef2ff"/>
+  <circle cx="200" cy="190" r="110" fill="#fff" stroke="#c7cbf5" stroke-width="4"/>
+  <circle cx="200" cy="190" r="78" fill="#4f46e5"/>
+  <circle cx="200" cy="190" r="50" fill="#fff"/>
+  <circle cx="200" cy="190" r="24" fill="#f59e0b"/>
+  <path d="M200 190l110-104" stroke="#1e2135" stroke-width="7" stroke-linecap="round"/>
+  <path d="M296 70l30-8-8 30-14 6-14-14z" fill="#16a34a"/>
+  <circle cx="80" cy="96" r="10" fill="#fbbf24"/><circle cx="330" cy="290" r="14" fill="#8b5cf6" opacity="0.6"/><circle cx="70" cy="280" r="7" fill="#16a34a"/>
+</svg>
