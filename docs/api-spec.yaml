@@ -1,0 +1,3047 @@
+# Self Improvement Tracker API specifikacija (OpenAPI 3.1).
+# Sugeneruota iš ASP.NET Core (/openapi/v1.json) ir papildyta aprašymais bei tikrų užklausų pavyzdžiais.
+openapi: "3.1.1"
+info:
+  title: Self Improvement Tracker API
+  version: "1.0.0"
+  description: |-
+    Įpročių sekimo sistemos REST API (T120B165 projektas).
+
+    Hierarchija: Goal → Habit → HabitCompletion. Visi duomenys priklauso prisijungusiam naudotojui.
+
+    Autentifikacija: POST /api/auth/login grąžina access žetoną (JWT), kuris siunčiamas antraštėje `Authorization: Bearer <žetonas>`. Refresh žetonas laikomas HttpOnly slapuke.
+
+    Klaidos grąžinamos ProblemDetails formatu (RFC 9457, `application/problem+json`). Sąrašai puslapiuojami (page, pageSize), atsakymuose yra hypermedia nuorodos (links).
+
+    Pavyzdžiai gauti iš tikrų užklausų lokaliai paleistam API; Render serveryje elgsena ta pati, skiriasi tik ID ir datos.
+servers:
+  - url: "https://habittracker-web-97ti.onrender.com"
+    description: "Render: per svetainės domeną (rewrite /api/* → API)"
+  - url: "https://habittracker-api-3y3m.onrender.com"
+    description: "Render: API tiesiogiai"
+  - url: "http://localhost:5073"
+    description: "Lokali kūrimo aplinka"
+tags:
+  - name: Autentifikacija
+    description: "Registracija, prisijungimas, žetonų atnaujinimas ir atsijungimas."
+  - name: Tikslai
+    description: Prisijungusio naudotojo tikslai (Goal).
+  - name: "Įpročiai"
+    description: "Tikslo įpročiai (Habit). Kelias apima tikslą: /api/goals/{goalId}/habits."
+  - name: Atlikimai
+    description: "Įpročio atlikimai (HabitCompletion). Hierarchinis kelias per visus 3 objektus."
+  - name: "Suvestinė"
+    description: "Savaitės suvestinė, sudaryta iš tikslų, įpročių ir jų atlikimų."
+  - name: Moderavimas
+    description: "Visų naudotojų tikslų peržiūra ir šalinimas. Rolės Moderator ir Admin."
+  - name: Administravimas
+    description: "Naudotojų valdymas. Tik rolė Admin."
+  - name: Sistema
+    description: Techniniai metodai.
+security:
+  - Bearer: []
+paths:
+  /api/auth/register:
+    post:
+      tags:
+        - Autentifikacija
+      summary: Registracija
+      description: "Sukuria naudotoją su role User. Laukas role nepriimamas (jei atsiųstas, ignoruojamas). Slaptažodis: 8–100 simbolių, bent viena raidė ir skaitmuo."
+      operationId: postApiAuthRegister
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            examples:
+              '201':
+                summary: "201 Created"
+                value:
+                  email: "pavyzdys1796363470@habittracker.lt"
+                  password: Pavyzdys3470
+                  nickName: Pavyzdys
+              "409-el-patas-jau-uimtas":
+                summary: "409 el. paštas jau užimtas"
+                value:
+                  email: "pavyzdys1796363470@habittracker.lt"
+                  password: Pavyzdys3470
+                  nickName: Pavyzdys
+              "400-per-trumpas-slaptaodis":
+                summary: "400 per trumpas slaptažodis"
+                value:
+                  email: "naujas@habittracker.lt"
+                  password: abc
+                  nickName: Naujas
+      responses:
+        '201':
+          description: "Resursas sukurtas; Location antraštėje jo adresas."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              examples:
+                '201':
+                  summary: Created
+                  value:
+                    id: 21
+                    email: "pavyzdys1796363470@habittracker.lt"
+                    nickName: Pavyzdys
+                    role: User
+                    createdAt: "2026-12-04T05:51:10.5559246Z"
+                    links:
+                      - href: /api/auth/login
+                        rel: login
+                        method: POST
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-per-trumpas-slaptaodis":
+                  summary: "per trumpas slaptažodis"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Password:
+                        - "The field Password must be a string or array type with a minimum length of '8'."
+                        - Password must contain at least one letter and one digit.
+        '409':
+          description: "Naudotojas su tokiu el. paštu jau yra."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "409-el-patas-jau-uimtas":
+                  summary: "el. paštas jau užimtas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.10"
+                    title: Conflict
+                    status: 409
+                    detail: A user with this email already exists.
+        '429':
+          description: "Per daug bandymų: daugiau nei 20 užklausų per minutę iš to paties IP."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/auth/login:
+    post:
+      tags:
+        - Autentifikacija
+      summary: Prisijungimas
+      description: "Grąžina access žetoną (JWT, galioja 15 min.) ir nustato refresh žetono slapuką (HttpOnly, SameSite=Strict, Path=/api/auth, galioja 7 d.; produkcijoje dar ir Secure)."
+      operationId: postApiAuthLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            examples:
+              '200':
+                summary: "200 OK"
+                value:
+                  email: "demo@habittracker.lt"
+                  password: "Demo123!"
+              "401-neteisingas-slaptaodis":
+                summary: "401 neteisingas slaptažodis"
+                value:
+                  email: "demo@habittracker.lt"
+                  password: Neteisingas123
+              "429-per-daug-bandym-per-minut":
+                summary: "429 per daug bandymų per minutę"
+                value:
+                  email: "demo@habittracker.lt"
+                  password: Spejimas123
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJIYWJpdFRyYWNrZXIuQ2xpZW50Iiwi...(sutrumpinta)
+                    tokenType: Bearer
+                    expiresAt: "2026-12-04T06:06:10.6104712Z"
+                    user:
+                      id: 3
+                      email: "demo@habittracker.lt"
+                      nickName: Demo
+                      role: User
+                      createdAt: "2026-12-04T02:35:51.58486Z"
+                      links: []
+          headers:
+            Set-Cookie:
+              description: "refreshToken=<žetonas>; expires=...; path=/api/auth; samesite=strict; httponly (produkcijoje ir secure)"
+              schema:
+                type: string
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '401':
+          description: "Neteisingas el. paštas arba slaptažodis (abiem atvejais tas pats atsakymas)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-neteisingas-slaptaodis":
+                  summary: "neteisingas slaptažodis"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+                    detail: Invalid email or password.
+        '429':
+          description: "Per daug bandymų: daugiau nei 20 užklausų per minutę iš to paties IP."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "429-per-daug-bandym-per-minut":
+                  summary: "per daug bandymų per minutę"
+                  value:
+                    title: Too Many Requests
+                    status: 429
+  /api/auth/refresh:
+    post:
+      tags:
+        - Autentifikacija
+      summary: "Žetonų atnaujinimas"
+      description: "Refresh žetonas imamas iš slapuko. Grąžinamas naujas access žetonas, o slapuke įrašomas naujas refresh žetonas (rotacija). Pakartotinai panaudotas senas refresh žetonas uždaro visą sesiją."
+      operationId: postApiAuthRefresh
+      security: []
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJIYWJpdFRyYWNrZXIuQ2xpZW50Iiwi...(sutrumpinta)
+                    tokenType: Bearer
+                    expiresAt: "2026-12-04T06:06:10.7096531Z"
+                    user:
+                      id: 21
+                      email: "pavyzdys1796363470@habittracker.lt"
+                      nickName: Pavyzdys
+                      role: User
+                      createdAt: "2026-12-04T05:51:10.555924Z"
+                      links: []
+          headers:
+            Set-Cookie:
+              description: "refreshToken=<žetonas>; expires=...; path=/api/auth; samesite=strict; httponly (produkcijoje ir secure)"
+              schema:
+                type: string
+        '401':
+          description: "Slapuko nėra arba refresh žetonas pasibaigęs, atšauktas ar jau panaudotas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-be-refresh-cookie":
+                  summary: be refresh cookie
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+                    detail: "Refresh token is missing, expired or revoked. Please log in again."
+        '429':
+          description: "Per daug bandymų: daugiau nei 20 užklausų per minutę iš to paties IP."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/auth/logout:
+    post:
+      tags:
+        - Autentifikacija
+      summary: Atsijungimas
+      description: "Uždaro dabartinę sesiją: nustoja galioti jos refresh žetonas ir dar nepasibaigę access žetonai. Slapukas ištrinamas."
+      operationId: postApiAuthLogout
+      responses:
+        '204':
+          description: "Įvykdyta, atsakymas be turinio."
+        '401':
+          description: "Nėra žetono arba sesija jau uždaryta."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-sesija-jau-udaryta":
+                  summary: "sesija jau uždaryta"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+  /api/auth/me:
+    get:
+      tags:
+        - Autentifikacija
+      summary: Prisijungusio naudotojo profilis
+      description: "Grąžina naudotoją, kuriam priklauso žetonas."
+      operationId: getApiAuthMe
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 3
+                    email: "demo@habittracker.lt"
+                    nickName: Demo
+                    role: User
+                    createdAt: "2026-12-04T02:35:51.58486Z"
+                    links:
+                      - href: /api/auth/me
+                        rel: self
+                        method: GET
+                      - href: /api/auth/refresh
+                        rel: refresh
+                        method: POST
+                      - href: /api/auth/logout
+                        rel: logout
+                        method: POST
+                      - href: /api/goals
+                        rel: goals
+                        method: GET
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-be-tokeno":
+                  summary: be tokeno
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+  /api/goals:
+    get:
+      tags:
+        - Tikslai
+      summary: "Tikslų sąrašas"
+      description: "Prisijungusio naudotojo tikslai su puslapiavimu ir paieška pagal pavadinimą ar aprašymą."
+      operationId: getApiGoals
+      parameters:
+        - name: search
+          in: query
+          schema:
+            maxLength: 100
+            type: string
+          description: "Paieškos tekstas (didžiosios ir mažosios raidės nesvarbu)."
+        - name: page
+          in: query
+          schema:
+            maximum: 10000
+            minimum: 1
+            type: integer
+            format: int32
+          description: Puslapio numeris (nuo 1). Numatytai 1.
+        - name: pageSize
+          in: query
+          schema:
+            maximum: 100
+            minimum: 1
+            type: integer
+            format: int32
+          description: "Įrašų puslapyje (1–100). Numatytai 10."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedResponseOfGoalResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    items:
+                      - id: 11
+                        name: Perskaityti 24 knygas per metus
+                        description: "Kas mėnesį perskaityti po dvi knygas ir užsirašyti svarbiausias mintis."
+                        links:
+                          - href: /api/goals/11
+                            rel: self
+                            method: GET
+                          - href: /api/goals/11
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/11
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/11/habits
+                            rel: habits
+                            method: GET
+                          - href: /api/goals/11/habits
+                            rel: create-habit
+                            method: POST
+                      - id: 12
+                        name: "Pasiruošti pusmaratoniui"
+                        description: "Iki gegužės nubėgti 21 km be sustojimo."
+                        links:
+                          - href: /api/goals/12
+                            rel: self
+                            method: GET
+                          - href: /api/goals/12
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/12
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/12/habits
+                            rel: habits
+                            method: GET
+                          - href: /api/goals/12/habits
+                            rel: create-habit
+                            method: POST
+                    page: 1
+                    pageSize: 2
+                    totalCount: 6
+                    totalPages: 3
+                    links:
+                      - href: "/api/goals?page=1&pageSize=2"
+                        rel: self
+                        method: GET
+                      - href: "/api/goals?page=2&pageSize=2"
+                        rel: next
+                        method: GET
+                      - href: "/api/goals?page=3&pageSize=2"
+                        rel: last
+                        method: GET
+                "200-paieka":
+                  summary: "paieška"
+                  value:
+                    items:
+                      - id: 11
+                        name: Perskaityti 24 knygas per metus
+                        description: "Kas mėnesį perskaityti po dvi knygas ir užsirašyti svarbiausias mintis."
+                        links:
+                          - href: /api/goals/11
+                            rel: self
+                            method: GET
+                          - href: /api/goals/11
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/11
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/11/habits
+                            rel: habits
+                            method: GET
+                          - href: /api/goals/11/habits
+                            rel: create-habit
+                            method: POST
+                    page: 1
+                    pageSize: 10
+                    totalCount: 1
+                    totalPages: 1
+                    links:
+                      - href: "/api/goals?page=1&pageSize=10&search=knyg"
+                        rel: self
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-neteisingas-puslapis":
+                  summary: neteisingas puslapis
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Page:
+                        - The field Page must be between 1 and 10000.
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-be-tokeno":
+                  summary: be tokeno
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+    post:
+      tags:
+        - Tikslai
+      summary: "Sukurti tikslą"
+      description: "Sukuria tikslą prisijungusiam naudotojui."
+      operationId: postApiGoals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGoalRequest"
+            examples:
+              '201':
+                summary: "201 Created"
+                value:
+                  name: "Nubėgti pusmaratonį"
+                  description: "Iki gegužės nubėgti 21 km be sustojimo."
+              "400-tuias-pavadinimas":
+                summary: "400 tuščias pavadinimas"
+                value:
+                  name: ""
+                  description: "Aprašymas"
+      responses:
+        '201':
+          description: "Resursas sukurtas; Location antraštėje jo adresas."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalResponse"
+              examples:
+                '201':
+                  summary: Created
+                  value:
+                    id: 31
+                    name: "Nubėgti pusmaratonį"
+                    description: "Iki gegužės nubėgti 21 km be sustojimo."
+                    links:
+                      - href: /api/goals/31
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31/habits
+                        rel: habits
+                        method: GET
+                      - href: /api/goals/31/habits
+                        rel: create-habit
+                        method: POST
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-tuias-pavadinimas":
+                  summary: "tuščias pavadinimas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Name:
+                        - The Name field is required.
+                "400-sugadintas-json":
+                  summary: sugadintas JSON
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      request:
+                        - The request field is required.
+                      $.name:
+                        - "Expected depth to be zero at the end of the JSON payload. There is an open JSON object or array that should be closed. Path: $.name | LineNumber: 0 | BytePositionInLine: 9."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/goals/{goalId}:
+    get:
+      tags:
+        - Tikslai
+      summary: "Gauti tikslą"
+      description: Vienas tikslas su hypermedia nuorodomis.
+      operationId: getApiGoalsGoalid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 11
+                    name: Perskaityti 24 knygas per metus
+                    description: "Kas mėnesį perskaityti po dvi knygas ir užsirašyti svarbiausias mintis."
+                    links:
+                      - href: /api/goals/11
+                        rel: self
+                        method: GET
+                      - href: /api/goals/11
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/11
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/11/habits
+                        rel: habits
+                        method: GET
+                      - href: /api/goals/11/habits
+                        rel: create-habit
+                        method: POST
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-tikslas-neegzistuoja-arba-priklauso-kitam-naudotojui":
+                  summary: tikslas neegzistuoja arba priklauso kitam naudotojui
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    put:
+      tags:
+        - Tikslai
+      summary: "Atnaujinti tikslą"
+      description: "Pakeičia visus tikslo laukus."
+      operationId: putApiGoalsGoalid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGoalRequest"
+            examples:
+              '200':
+                summary: "200 OK"
+                value:
+                  name: "Nubėgti pusmaratonį per 2 val."
+                  description: "Iki gegužės nubėgti 21 km greičiau nei per 2 valandas."
+              "400-pavadinimas-per-ilgas":
+                summary: "400 pavadinimas per ilgas"
+                value:
+                  name: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                  description: null
+              "404-tikslas-nerastas":
+                summary: "404 tikslas nerastas"
+                value:
+                  name: Bet kas
+                  description: null
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 31
+                    name: "Nubėgti pusmaratonį per 2 val."
+                    description: "Iki gegužės nubėgti 21 km greičiau nei per 2 valandas."
+                    links:
+                      - href: /api/goals/31
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31/habits
+                        rel: habits
+                        method: GET
+                      - href: /api/goals/31/habits
+                        rel: create-habit
+                        method: POST
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-pavadinimas-per-ilgas":
+                  summary: pavadinimas per ilgas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Name:
+                        - "The field Name must be a string or array type with a maximum length of '100'."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-tikslas-nerastas":
+                  summary: tikslas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    delete:
+      tags:
+        - Tikslai
+      summary: "Ištrinti tikslą"
+      description: "Ištrina tikslą kartu su jo įpročiais ir atlikimais (cascade)."
+      operationId: deleteApiGoalsGoalid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+      responses:
+        '204':
+          description: "Įvykdyta, atsakymas be turinio."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-jau-itrintas":
+                  summary: "jau ištrintas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /api/goals/{goalId}/habits:
+    get:
+      tags:
+        - "Įpročiai"
+      summary: "Tikslo įpročių sąrašas"
+      description: "Filtrai: paieška pagal pavadinimą ir dienos atlygio intervalas (minDailyReward ≤ maxDailyReward)."
+      operationId: getApiGoalsGoalidHabits
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: search
+          in: query
+          schema:
+            maxLength: 100
+            type: string
+          description: "Paieškos tekstas (didžiosios ir mažosios raidės nesvarbu)."
+        - name: minDailyReward
+          in: query
+          schema:
+            maximum: 9999.99
+            minimum: 0
+            type: number
+            format: double
+          description: "Mažiausias dienos atlygis."
+        - name: maxDailyReward
+          in: query
+          schema:
+            maximum: 9999.99
+            minimum: 0
+            type: number
+            format: double
+          description: "Didžiausias dienos atlygis."
+        - name: page
+          in: query
+          schema:
+            maximum: 10000
+            minimum: 1
+            type: integer
+            format: int32
+          description: Puslapio numeris (nuo 1). Numatytai 1.
+        - name: pageSize
+          in: query
+          schema:
+            maximum: 100
+            minimum: 1
+            type: integer
+            format: int32
+          description: "Įrašų puslapyje (1–100). Numatytai 10."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedResponseOfHabitResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    items:
+                      - id: 1
+                        goalId: 11
+                        name: "Skaityti 30 minučių"
+                        description: "Skaityti popierinę arba elektroninę knygą prieš miegą."
+                        dailyReward: 2.0
+                        weeklyReward: 5.0
+                        links:
+                          - href: /api/goals/11/habits/1
+                            rel: self
+                            method: GET
+                          - href: /api/goals/11/habits/1
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/11/habits/1
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/11
+                            rel: goal
+                            method: GET
+                          - href: /api/goals/11/habits/1/completions
+                            rel: completions
+                            method: GET
+                          - href: /api/goals/11/habits/1/completions
+                            rel: complete
+                            method: POST
+                      - id: 2
+                        goalId: 11
+                        name: "Užsirašyti perskaitytos knygos mintis"
+                        description: "Į užrašų knygutę įrašyti bent tris mintis iš perskaitytos dalies."
+                        dailyReward: 1.0
+                        weeklyReward: null
+                        links:
+                          - href: /api/goals/11/habits/2
+                            rel: self
+                            method: GET
+                          - href: /api/goals/11/habits/2
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/11/habits/2
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/11
+                            rel: goal
+                            method: GET
+                          - href: /api/goals/11/habits/2/completions
+                            rel: completions
+                            method: GET
+                          - href: /api/goals/11/habits/2/completions
+                            rel: complete
+                            method: POST
+                    page: 1
+                    pageSize: 2
+                    totalCount: 2
+                    totalPages: 1
+                    links:
+                      - href: "/api/goals/11/habits?page=1&pageSize=2&minDailyReward=0"
+                        rel: self
+                        method: GET
+                      - href: /api/goals/11
+                        rel: goal
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-min-didesnis-u-max":
+                  summary: "min didesnis už max"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      MaxDailyReward:
+                        - "MinDailyReward can't be greater than MaxDailyReward."
+                      MinDailyReward:
+                        - "MinDailyReward can't be greater than MaxDailyReward."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-tikslas-nerastas":
+                  summary: tikslas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    post:
+      tags:
+        - "Įpročiai"
+      summary: "Sukurti įprotį"
+      description: "dailyReward skiriamas už kiekvieną atliktą dieną, weeklyReward (neprivalomas) už visas 7 savaitės dienas."
+      operationId: postApiGoalsGoalidHabits
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHabitRequest"
+            examples:
+              '201':
+                summary: "201 Created"
+                value:
+                  name: "Rytinis bėgimas"
+                  description: Bent 5 km ryte.
+                  dailyReward: 2.5
+                  weeklyReward: 10
+              "400-neigiamas-atlygis":
+                summary: "400 neigiamas atlygis"
+                value:
+                  name: Tempimo pratimai
+                  dailyReward: -1
+              "404-tikslas-nerastas":
+                summary: "404 tikslas nerastas"
+                value:
+                  name: Tempimo pratimai
+                  dailyReward: 1
+      responses:
+        '201':
+          description: "Resursas sukurtas; Location antraštėje jo adresas."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HabitResponse"
+              examples:
+                '201':
+                  summary: Created
+                  value:
+                    id: 24
+                    goalId: 31
+                    name: "Rytinis bėgimas"
+                    description: Bent 5 km ryte.
+                    dailyReward: 2.5
+                    weeklyReward: 10
+                    links:
+                      - href: /api/goals/31/habits/24
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31/habits/24
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31
+                        rel: goal
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions
+                        rel: completions
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions
+                        rel: complete
+                        method: POST
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-neigiamas-atlygis":
+                  summary: neigiamas atlygis
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      DailyReward:
+                        - The field DailyReward must be between 0 and 9999.99.
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-tikslas-nerastas":
+                  summary: tikslas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /api/goals/{goalId}/habits/{habitId}:
+    get:
+      tags:
+        - "Įpročiai"
+      summary: "Gauti įprotį"
+      description: "Įprotis su dabartine ir ilgiausia serija (streak)."
+      operationId: getApiGoalsGoalidHabitsHabitid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HabitResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 24
+                    goalId: 31
+                    name: "Rytinis bėgimas"
+                    description: Bent 5 km ryte.
+                    dailyReward: 2.5
+                    weeklyReward: 10.0
+                    links:
+                      - href: /api/goals/31/habits/24
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31/habits/24
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31
+                        rel: goal
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions
+                        rel: completions
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions
+                        rel: complete
+                        method: POST
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-protis-nepriklauso-iam-tikslui":
+                  summary: "įprotis nepriklauso šiam tikslui"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    put:
+      tags:
+        - "Įpročiai"
+      summary: "Atnaujinti įprotį"
+      description: "Pakeičia visus įpročio laukus."
+      operationId: putApiGoalsGoalidHabitsHabitid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateHabitRequest"
+            examples:
+              '200':
+                summary: "200 OK"
+                value:
+                  name: "Rytinis bėgimas"
+                  description: Bent 7 km ryte.
+                  dailyReward: 3
+                  weeklyReward: 15
+              "400-trksta-dienos-atlygio":
+                summary: "400 trūksta dienos atlygio"
+                value:
+                  name: "Rytinis bėgimas"
+              "404-protis-nerastas":
+                summary: "404 įprotis nerastas"
+                value:
+                  name: "Rytinis bėgimas"
+                  dailyReward: 1
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HabitResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 24
+                    goalId: 31
+                    name: "Rytinis bėgimas"
+                    description: Bent 7 km ryte.
+                    dailyReward: 3
+                    weeklyReward: 15
+                    links:
+                      - href: /api/goals/31/habits/24
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31/habits/24
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31
+                        rel: goal
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions
+                        rel: completions
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions
+                        rel: complete
+                        method: POST
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-trksta-dienos-atlygio":
+                  summary: "trūksta dienos atlygio"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      DailyReward:
+                        - The DailyReward field is required.
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-protis-nerastas":
+                  summary: "įprotis nerastas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    delete:
+      tags:
+        - "Įpročiai"
+      summary: "Ištrinti įprotį"
+      description: "Ištrina įprotį kartu su jo atlikimais."
+      operationId: deleteApiGoalsGoalidHabitsHabitid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+      responses:
+        '204':
+          description: "Įvykdyta, atsakymas be turinio."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-jau-itrintas":
+                  summary: "jau ištrintas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /api/goals/{goalId}/habits/{habitId}/completions:
+    get:
+      tags:
+        - Atlikimai
+      summary: "Įpročio atlikimų sąrašas"
+      description: "Atlikimai nuo naujausio. Filtras pagal datų intervalą from–to."
+      operationId: getApiGoalsGoalidHabitsHabitidCompletions
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+          description: "Data nuo (imtinai), formatas YYYY-MM-DD."
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+          description: "Data iki (imtinai), formatas YYYY-MM-DD."
+        - name: page
+          in: query
+          schema:
+            maximum: 10000
+            minimum: 1
+            type: integer
+            format: int32
+          description: Puslapio numeris (nuo 1). Numatytai 1.
+        - name: pageSize
+          in: query
+          schema:
+            maximum: 100
+            minimum: 1
+            type: integer
+            format: int32
+          description: "Įrašų puslapyje (1–100). Numatytai 10."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedResponseOfCompletionResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    items:
+                      - id: 243
+                        habitId: 24
+                        date: "2026-12-04"
+                        note: "Nubėgau 7 km per 38 min."
+                        links:
+                          - href: /api/goals/31/habits/24/completions/243
+                            rel: self
+                            method: GET
+                          - href: /api/goals/31/habits/24/completions/243
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/31/habits/24/completions/243
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/31/habits/24
+                            rel: habit
+                            method: GET
+                      - id: 244
+                        habitId: 24
+                        date: "2026-12-03"
+                        note: Lengvas tempas.
+                        links:
+                          - href: /api/goals/31/habits/24/completions/244
+                            rel: self
+                            method: GET
+                          - href: /api/goals/31/habits/24/completions/244
+                            rel: update
+                            method: PUT
+                          - href: /api/goals/31/habits/24/completions/244
+                            rel: delete
+                            method: DELETE
+                          - href: /api/goals/31/habits/24
+                            rel: habit
+                            method: GET
+                    page: 1
+                    pageSize: 2
+                    totalCount: 2
+                    totalPages: 1
+                    links:
+                      - href: "/api/goals/31/habits/24/completions?page=1&pageSize=2&from=2026-11-28&to=2026-12-04"
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24
+                        rel: habit
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-from-vlesn-u-to":
+                  summary: "from vėlesnė už to"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      To:
+                        - "From can't be later than To."
+                      From:
+                        - "From can't be later than To."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+    post:
+      tags:
+        - Atlikimai
+      summary: "Pažymėti atlikimą"
+      description: "Pažymi, kad įprotis atliktas nurodytą dieną. Data negali būti ateityje, viena diena žymima tik kartą."
+      operationId: postApiGoalsGoalidHabitsHabitidCompletions
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCompletionRequest"
+            examples:
+              '201':
+                summary: "201 Created"
+                value:
+                  date: "2026-12-04"
+                  note: "Nubėgau 7 km per 38 min."
+              "409-i-diena-jau-paymta":
+                summary: "409 ši diena jau pažymėta"
+                value:
+                  date: "2026-12-04"
+                  note: null
+              "400-data-ateityje":
+                summary: "400 data ateityje"
+                value:
+                  date: "2026-12-07"
+              "404-protis-nerastas":
+                summary: "404 įprotis nerastas"
+                value:
+                  date: "2026-12-04"
+      responses:
+        '201':
+          description: "Resursas sukurtas; Location antraštėje jo adresas."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompletionResponse"
+              examples:
+                '201':
+                  summary: Created
+                  value:
+                    id: 243
+                    habitId: 24
+                    date: "2026-12-04"
+                    note: "Nubėgau 7 km per 38 min."
+                    links:
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31/habits/24
+                        rel: habit
+                        method: GET
+          headers:
+            Location:
+              description: Sukurto resurso adresas.
+              schema:
+                type: string
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-data-ateityje":
+                  summary: data ateityje
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: Validation error
+                    status: 400
+                    detail: "Date can't be in the future."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-protis-nerastas":
+                  summary: "įprotis nerastas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+        '409':
+          description: "Ši diena šiam įpročiui jau pažymėta."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "409-i-diena-jau-paymta":
+                  summary: "ši diena jau pažymėta"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.10"
+                    title: Conflict
+                    status: 409
+                    detail: This habit is already completed on 2026-12-04.
+  /api/goals/{goalId}/habits/{habitId}/completions/{completionId}:
+    get:
+      tags:
+        - Atlikimai
+      summary: "Gauti atlikimą"
+      description: Vienas atlikimas.
+      operationId: getApiGoalsGoalidHabitsHabitidCompletionsCompletionid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+        - name: completionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Atlikimo ID.
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompletionResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 243
+                    habitId: 24
+                    date: "2026-12-04"
+                    note: "Nubėgau 7 km per 38 min."
+                    links:
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31/habits/24
+                        rel: habit
+                        method: GET
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-atlikimas-nerastas":
+                  summary: atlikimas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    put:
+      tags:
+        - Atlikimai
+      summary: "Atnaujinti atlikimą"
+      description: "Pakeičia datą ir pastabą."
+      operationId: putApiGoalsGoalidHabitsHabitidCompletionsCompletionid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+        - name: completionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Atlikimo ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCompletionRequest"
+            examples:
+              '200':
+                summary: "200 OK"
+                value:
+                  date: "2026-12-04"
+                  note: "Nubėgau 8 km per 42 min."
+              "409-data-jau-uimta-kito-atlikimo":
+                summary: "409 data jau užimta kito atlikimo"
+                value:
+                  date: "2026-12-03"
+                  note: null
+              "400-pastaba-per-ilga":
+                summary: "400 pastaba per ilga"
+                value:
+                  date: "2026-12-04"
+                  note: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompletionResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 243
+                    habitId: 24
+                    date: "2026-12-04"
+                    note: "Nubėgau 8 km per 42 min."
+                    links:
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: self
+                        method: GET
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: update
+                        method: PUT
+                      - href: /api/goals/31/habits/24/completions/243
+                        rel: delete
+                        method: DELETE
+                      - href: /api/goals/31/habits/24
+                        rel: habit
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-pastaba-per-ilga":
+                  summary: pastaba per ilga
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Note:
+                        - "The field Note must be a string or array type with a maximum length of '500'."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '409':
+          description: "Nauja data jau pažymėta kitu atlikimu."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "409-data-jau-uimta-kito-atlikimo":
+                  summary: "data jau užimta kito atlikimo"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.10"
+                    title: Conflict
+                    status: 409
+                    detail: This habit is already completed on 2026-12-03.
+    delete:
+      tags:
+        - Atlikimai
+      summary: "Ištrinti atlikimą"
+      description: "Ištrina atlikimą."
+      operationId: deleteApiGoalsGoalidHabitsHabitidCompletionsCompletionid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: "Įpročio ID."
+        - name: completionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Atlikimo ID.
+      responses:
+        '204':
+          description: "Įvykdyta, atsakymas be turinio."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-jau-itrintas":
+                  summary: "jau ištrintas"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /api/dashboard:
+    get:
+      tags:
+        - "Suvestinė"
+      summary: "Savaitės suvestinė"
+      description: "Savaitė (pirmadienis–sekmadienis), kuriai priklauso date (numatytai šiandien): atlikimai, procentas, uždirbtas atlygis, serijos kiekvienam įpročiui. Sudaroma iš Goal, Habit ir HabitCompletion."
+      operationId: getApiDashboard
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: "Bet kuri savaitės diena, formatas YYYY-MM-DD. Numatytai šiandien."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    weekStart: "2026-11-30"
+                    weekEnd: "2026-12-06"
+                    goalCount: 7
+                    habitCount: 11
+                    completionsThisWeek: 43
+                    possibleCompletionsThisWeek: 77
+                    completionRate: 55.8
+                    rewardEarned: 69.0
+                    bestCurrentStreak: 28
+                    habits:
+                      - goalId: 11
+                        goalName: Perskaityti 24 knygas per metus
+                        habitId: 1
+                        habitName: "Skaityti 30 minučių"
+                        completedDates:
+                          - "2026-11-30"
+                          - "2026-12-01"
+                          - "2026-12-02"
+                          - "2026-12-03"
+                          - "2026-12-04"
+                        completionsThisWeek: 5
+                        currentStreak: 13
+                        longestStreak: 13
+                        dailyRewardEarned: 10.0
+                        weeklyBonusEarned: 0
+                        totalRewardEarned: 10.0
+                        links:
+                          - href: /api/goals/11/habits/1
+                            rel: habit
+                            method: GET
+                          - href: /api/goals/11/habits/1/completions
+                            rel: completions
+                            method: GET
+                          - href: /api/goals/11/habits/1/completions
+                            rel: complete
+                            method: POST
+                      - goalId: 11
+                        goalName: Perskaityti 24 knygas per metus
+                        habitId: 2
+                        habitName: "Užsirašyti perskaitytos knygos mintis"
+                        completedDates:
+                          - "2026-11-30"
+                          - "2026-12-02"
+                          - "2026-12-04"
+                        completionsThisWeek: 3
+                        currentStreak: 1
+                        longestStreak: 1
+                        dailyRewardEarned: 3.0
+                        weeklyBonusEarned: 0
+                        totalRewardEarned: 3.0
+                        links:
+                          - href: /api/goals/11/habits/2
+                            rel: habit
+                            method: GET
+                          - href: /api/goals/11/habits/2/completions
+                            rel: completions
+                            method: GET
+                          - href: /api/goals/11/habits/2/completions
+                            rel: complete
+                            method: POST
+                    links:
+                      - href: "/api/dashboard?date=2026-11-30"
+                        rel: self
+                        method: GET
+                      - href: "/api/dashboard?date=2026-11-23"
+                        rel: previous-week
+                        method: GET
+                      - href: "/api/dashboard?date=2026-12-07"
+                        rel: next-week
+                        method: GET
+                      - href: /api/goals
+                        rel: goals
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-neteisinga-data":
+                  summary: neteisinga data
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Date:
+                        - "The value 'vakar' is not valid for Date."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/moderation/goals:
+    get:
+      tags:
+        - Moderavimas
+      summary: "Visų naudotojų tikslai"
+      description: "Moderatoriui ir administratoriui: visų naudotojų tikslai su savininku. Filtrai search ir userId."
+      operationId: getApiModerationGoals
+      parameters:
+        - name: search
+          in: query
+          schema:
+            maxLength: 100
+            type: string
+          description: "Paieškos tekstas (didžiosios ir mažosios raidės nesvarbu)."
+        - name: userId
+          in: query
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            type: integer
+            format: int32
+          description: Naudotojo ID.
+        - name: page
+          in: query
+          schema:
+            maximum: 10000
+            minimum: 1
+            type: integer
+            format: int32
+          description: Puslapio numeris (nuo 1). Numatytai 1.
+        - name: pageSize
+          in: query
+          schema:
+            maximum: 100
+            minimum: 1
+            type: integer
+            format: int32
+          description: "Įrašų puslapyje (1–100). Numatytai 10."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedResponseOfModerationGoalResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    items:
+                      - id: 32
+                        name: "Reklama: pigūs batai"
+                        description: "Netinkamas turinys moderavimo pavyzdžiui."
+                        ownerId: 21
+                        ownerNickName: Pavyzdys
+                        links:
+                          - href: /api/moderation/goals/32
+                            rel: delete
+                            method: DELETE
+                    page: 1
+                    pageSize: 2
+                    totalCount: 1
+                    totalPages: 1
+                    links:
+                      - href: "/api/moderation/goals?page=1&pageSize=2&search=reklama"
+                        rel: self
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-per-didelis-puslapis":
+                  summary: per didelis puslapis
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      PageSize:
+                        - The field PageSize must be between 1 and 100.
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-be-tokeno":
+                  summary: be tokeno
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+        '403':
+          description: "Naudotojo rolė neleidžia atlikti veiksmo."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "403-paprastas-naudotojas-rol-user":
+                  summary: "paprastas naudotojas (rolė User)"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+                    title: Forbidden
+                    status: 403
+  /api/moderation/goals/{goalId}:
+    delete:
+      tags:
+        - Moderavimas
+      summary: "Pašalinti netinkamą tikslą"
+      description: "Pašalina bet kurio naudotojo tikslą kartu su jo įpročiais ir atlikimais."
+      operationId: deleteApiModerationGoalsGoalid
+      parameters:
+        - name: goalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Tikslo ID.
+      responses:
+        '204':
+          description: "Įvykdyta, atsakymas be turinio."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '403':
+          description: "Naudotojo rolė neleidžia atlikti veiksmo."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "403-paprastas-naudotojas-rol-user":
+                  summary: "paprastas naudotojas (rolė User)"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+                    title: Forbidden
+                    status: 403
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-tikslas-nerastas":
+                  summary: tikslas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /api/admin/users:
+    get:
+      tags:
+        - Administravimas
+      summary: "Naudotojų sąrašas"
+      description: "Filtrai: search (el. paštas ar slapyvardis) ir role."
+      operationId: getApiAdminUsers
+      parameters:
+        - name: search
+          in: query
+          schema:
+            maxLength: 255
+            type: string
+          description: "Paieškos tekstas (didžiosios ir mažosios raidės nesvarbu)."
+        - name: role
+          in: query
+          schema:
+            $ref: "#/components/schemas/UserRole"
+          description: "Rolė: User, Moderator arba Admin."
+        - name: page
+          in: query
+          schema:
+            maximum: 10000
+            minimum: 1
+            type: integer
+            format: int32
+          description: Puslapio numeris (nuo 1). Numatytai 1.
+        - name: pageSize
+          in: query
+          schema:
+            maximum: 100
+            minimum: 1
+            type: integer
+            format: int32
+          description: "Įrašų puslapyje (1–100). Numatytai 10."
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedResponseOfUserResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    items:
+                      - id: 5
+                        email: "moderatorius@habittracker.lt"
+                        nickName: Moderatorius
+                        role: Moderator
+                        createdAt: "2026-12-04T02:35:52.327831Z"
+                        links:
+                          - href: /api/admin/users/5
+                            rel: self
+                            method: GET
+                          - href: /api/admin/users/5/role
+                            rel: change-role
+                            method: PUT
+                          - href: /api/admin/users/5
+                            rel: delete
+                            method: DELETE
+                          - href: "/api/moderation/goals?userId=5"
+                            rel: goals
+                            method: GET
+                    page: 1
+                    pageSize: 2
+                    totalCount: 1
+                    totalPages: 1
+                    links:
+                      - href: "/api/admin/users?page=1&pageSize=2&role=Moderator"
+                        rel: self
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-neinoma-rol":
+                  summary: "nežinoma rolė"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      Role:
+                        - "The value 'Boss' is not valid for Role."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "401-be-tokeno":
+                  summary: be tokeno
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                    title: Unauthorized
+                    status: 401
+        '403':
+          description: "Naudotojo rolė neleidžia atlikti veiksmo."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "403-moderatorius-ne-admin":
+                  summary: moderatorius (ne Admin)
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+                    title: Forbidden
+                    status: 403
+  /api/admin/users/{userId}:
+    get:
+      tags:
+        - Administravimas
+      summary: "Gauti naudotoją"
+      description: Vienas naudotojas.
+      operationId: getApiAdminUsersUserid
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Naudotojo ID.
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 21
+                    email: "pavyzdys1796363470@habittracker.lt"
+                    nickName: Pavyzdys
+                    role: User
+                    createdAt: "2026-12-04T05:51:10.555924Z"
+                    links:
+                      - href: /api/admin/users/21
+                        rel: self
+                        method: GET
+                      - href: /api/admin/users/21/role
+                        rel: change-role
+                        method: PUT
+                      - href: /api/admin/users/21
+                        rel: delete
+                        method: DELETE
+                      - href: "/api/moderation/goals?userId=21"
+                        rel: goals
+                        method: GET
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '403':
+          description: "Naudotojo rolė neleidžia atlikti veiksmo."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "403-paprastas-naudotojas-rol-user":
+                  summary: "paprastas naudotojas (rolė User)"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+                    title: Forbidden
+                    status: 403
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-naudotojas-nerastas":
+                  summary: naudotojas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+    delete:
+      tags:
+        - Administravimas
+      summary: "Ištrinti naudotoją"
+      description: "Ištrina naudotoją ir visus jo duomenis."
+      operationId: deleteApiAdminUsersUserid
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Naudotojo ID.
+      responses:
+        '204':
+          description: "Įvykdyta, atsakymas be turinio."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '403':
+          description: "Rolė ne Admin arba bandoma ištrinti save."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "403-bandymas-itrinti-save":
+                  summary: "bandymas ištrinti save"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+                    title: Forbidden
+                    status: 403
+                    detail: You cannot delete your own account here.
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-naudotojas-nerastas":
+                  summary: naudotojas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /api/admin/users/{userId}/role:
+    put:
+      tags:
+        - Administravimas
+      summary: "Pakeisti rolę"
+      description: "Rolė nurodoma tekstu (User, Moderator, Admin). Pakeitus rolę, visos naudotojo sesijos uždaromos, kad senuose žetonuose likusi rolė nebegaliotų."
+      operationId: putApiAdminUsersUseridRole
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+          description: Naudotojo ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRoleRequest"
+            examples:
+              '200':
+                summary: "200 OK"
+                value:
+                  role: Moderator
+              "400-rol-skaiiumi":
+                summary: "400 rolė skaičiumi"
+                value:
+                  role: 3
+              "403-bandymas-keisti-savo-rol":
+                summary: "403 bandymas keisti savo rolę"
+                value:
+                  role: User
+              "404-naudotojas-nerastas":
+                summary: "404 naudotojas nerastas"
+                value:
+                  role: User
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              examples:
+                '200':
+                  summary: OK
+                  value:
+                    id: 21
+                    email: "pavyzdys1796363470@habittracker.lt"
+                    nickName: Pavyzdys
+                    role: Moderator
+                    createdAt: "2026-12-04T05:51:10.555924Z"
+                    links:
+                      - href: /api/admin/users/21
+                        rel: self
+                        method: GET
+                      - href: /api/admin/users/21/role
+                        rel: change-role
+                        method: PUT
+                      - href: /api/admin/users/21
+                        rel: delete
+                        method: DELETE
+                      - href: "/api/moderation/goals?userId=21"
+                        rel: goals
+                        method: GET
+        '400':
+          description: "Neteisingi duomenys arba parametrai (ProblemDetails su klaidų sąrašu)."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "400-rol-skaiiumi":
+                  summary: "rolė skaičiumi"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: One or more validation errors occurred.
+                    status: 400
+                    errors:
+                      request:
+                        - The request field is required.
+                      $.role:
+                        - "The JSON value could not be converted to System.Nullable`1[HabitTracker.Domain.UserRole]. Path: $.role | LineNumber: 0 | BytePositionInLine: 10."
+        '401':
+          description: "Nėra žetono arba jis neteisingas, pasibaigęs ar atšauktas."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        '403':
+          description: "Rolė ne Admin arba bandoma keisti savo paties rolę."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "403-bandymas-keisti-savo-rol":
+                  summary: "bandymas keisti savo rolę"
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+                    title: Forbidden
+                    status: 403
+                    detail: You cannot change your own role.
+        '404':
+          description: Resursas nerastas arba priklauso kitam naudotojui.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+              examples:
+                "404-naudotojas-nerastas":
+                  summary: naudotojas nerastas
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+                    title: Not Found
+                    status: 404
+  /health:
+    get:
+      tags:
+        - Sistema
+      summary: "Serverio būsena"
+      description: "Naudoja Render, kad patikrintų, ar konteineris veikia. Prisijungti nereikia."
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: "Užklausa įvykdyta."
+          content:
+            application/json:
+              example:
+                status: ok
+components:
+  schemas:
+    AuthResponse:
+      required:
+        - accessToken
+        - expiresAt
+        - user
+      type: object
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/UserResponse"
+    ChangeRoleRequest:
+      required:
+        - role
+      type: object
+      properties:
+        role:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/UserRole"
+    CompletionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        habitId:
+          type: integer
+          format: int32
+        date:
+          type: string
+          format: date
+        note:
+          type:
+            - "null"
+            - string
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    CreateCompletionRequest:
+      required:
+        - date
+      type: object
+      properties:
+        date:
+          type:
+            - "null"
+            - string
+          format: date
+        note:
+          maxLength: 500
+          type:
+            - "null"
+            - string
+    CreateGoalRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          maxLength: 100
+          type: string
+        description:
+          maxLength: 500
+          type:
+            - "null"
+            - string
+    CreateHabitRequest:
+      required:
+        - name
+        - dailyReward
+      type: object
+      properties:
+        name:
+          maxLength: 100
+          type: string
+        description:
+          maxLength: 500
+          type:
+            - "null"
+            - string
+        dailyReward:
+          maximum: 9999.99
+          minimum: 0
+          type:
+            - "null"
+            - number
+          format: double
+        weeklyReward:
+          maximum: 9999.99
+          minimum: 0
+          type:
+            - "null"
+            - number
+          format: double
+    DashboardHabitResponse:
+      required:
+        - goalName
+        - habitName
+        - completedDates
+      type: object
+      properties:
+        goalId:
+          type: integer
+          format: int32
+        goalName:
+          type: string
+        habitId:
+          type: integer
+          format: int32
+        habitName:
+          type: string
+        completedDates:
+          type: array
+          items:
+            type: string
+            format: date
+        completionsThisWeek:
+          type: integer
+          format: int32
+        currentStreak:
+          type: integer
+          format: int32
+        longestStreak:
+          type: integer
+          format: int32
+        dailyRewardEarned:
+          type: number
+          format: double
+        weeklyBonusEarned:
+          type: number
+          format: double
+        totalRewardEarned:
+          type: number
+          format: double
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    DashboardResponse:
+      required:
+        - habits
+      type: object
+      properties:
+        weekStart:
+          type: string
+          format: date
+        weekEnd:
+          type: string
+          format: date
+        goalCount:
+          type: integer
+          format: int32
+        habitCount:
+          type: integer
+          format: int32
+        completionsThisWeek:
+          type: integer
+          format: int32
+        possibleCompletionsThisWeek:
+          type: integer
+          format: int32
+        completionRate:
+          type: number
+          format: double
+        rewardEarned:
+          type: number
+          format: double
+        bestCurrentStreak:
+          type: integer
+          format: int32
+        habits:
+          type: array
+          items:
+            $ref: "#/components/schemas/DashboardHabitResponse"
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    GoalResponse:
+      required:
+        - name
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        name:
+          type: string
+        description:
+          type:
+            - "null"
+            - string
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    HabitResponse:
+      required:
+        - name
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        goalId:
+          type: integer
+          format: int32
+        name:
+          type: string
+        description:
+          type:
+            - "null"
+            - string
+        dailyReward:
+          type: number
+          format: double
+        weeklyReward:
+          type:
+            - "null"
+            - number
+          format: double
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    LinkDto:
+      required:
+        - href
+        - rel
+        - method
+      type: object
+      properties:
+        href:
+          type: string
+        rel:
+          type: string
+        method:
+          type: string
+    LoginRequest:
+      required:
+        - email
+        - password
+      type: object
+      properties:
+        email:
+          maxLength: 255
+          type: string
+        password:
+          maxLength: 100
+          type: string
+    ModerationGoalResponse:
+      required:
+        - name
+        - ownerNickName
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        name:
+          type: string
+        description:
+          type:
+            - "null"
+            - string
+        ownerId:
+          type: integer
+          format: int32
+        ownerNickName:
+          type: string
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    PagedResponseOfCompletionResponse:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompletionResponse"
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    PagedResponseOfGoalResponse:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoalResponse"
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    PagedResponseOfHabitResponse:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HabitResponse"
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    PagedResponseOfModerationGoalResponse:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModerationGoalResponse"
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    PagedResponseOfUserResponse:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserResponse"
+        page:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type:
+            - "null"
+            - string
+        title:
+          type:
+            - "null"
+            - string
+        status:
+          type:
+            - "null"
+            - integer
+          format: int32
+        detail:
+          type:
+            - "null"
+            - string
+        instance:
+          type:
+            - "null"
+            - string
+    RegisterRequest:
+      required:
+        - email
+        - password
+        - nickName
+      type: object
+      properties:
+        email:
+          maxLength: 255
+          type: string
+        password:
+          maxLength: 100
+          minLength: 8
+          pattern: "^(?=.*[A-Za-z])(?=.*\\d).+$"
+          type: string
+        nickName:
+          maxLength: 50
+          type: string
+    UpdateCompletionRequest:
+      required:
+        - date
+      type: object
+      properties:
+        date:
+          type:
+            - "null"
+            - string
+          format: date
+        note:
+          maxLength: 500
+          type:
+            - "null"
+            - string
+    UpdateGoalRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          maxLength: 100
+          type: string
+        description:
+          maxLength: 500
+          type:
+            - "null"
+            - string
+    UpdateHabitRequest:
+      required:
+        - name
+        - dailyReward
+      type: object
+      properties:
+        name:
+          maxLength: 100
+          type: string
+        description:
+          maxLength: 500
+          type:
+            - "null"
+            - string
+        dailyReward:
+          maximum: 9999.99
+          minimum: 0
+          type:
+            - "null"
+            - number
+          format: double
+        weeklyReward:
+          maximum: 9999.99
+          minimum: 0
+          type:
+            - "null"
+            - number
+          format: double
+    UserResponse:
+      required:
+        - email
+        - nickName
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+        email:
+          type: string
+        nickName:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        createdAt:
+          type: string
+          format: date-time
+        links:
+          type:
+            - "null"
+            - array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+    UserRole:
+      type: integer
+  securitySchemes:
+    Bearer:
+      type: http
+      description: Access token from POST /api/auth/login (without the word Bearer).
+      scheme: bearer
+      bearerFormat: JWT
