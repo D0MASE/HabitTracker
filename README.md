@@ -252,4 +252,4 @@ Visa infrastruktūra aprašyta faile `render.yaml` (Blueprint):
 - `habittracker-api` – API Docker konteineris (`Dockerfile`), `Jwt__Key` sugeneruojamas Render, `Seed__Password` įvedamas ranka;
 - `habittracker-web` – React statinis puslapis; `/api/*` užklausos persiunčiamos į API (rewrite), todėl naršyklė mato vieną domeną.
 
-Diegimas: Render → **New → Blueprint** → pasirinkti šį GitHub repozitoriją → įvesti `Seed__Password` → **Apply**. Jei API gauna kitą adresą nei `https://habittracker-api.onrender.com`, jį reikia pakeisti `render.yaml` rewrite taisyklėje.
+Diegimas: Render → **New → Blueprint** → pasirinkti šį GitHub repozitoriją → įvesti `Seed__Password` → **Apply**. Dabartinis API adresas: `https://habittracker-api-3y3m.onrender.com`, svetainė: `https://habittracker-web-97ti.onrender.com`. Jei API gauna kitą adresą, jį reikia pakeisti `render.yaml` rewrite taisyklėje.

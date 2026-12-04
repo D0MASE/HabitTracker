@@ -42,7 +42,7 @@ services:
       # If Render gives the API a different address, change it here.
       - type: rewrite
         source: /api/*
-        destination: https://habittracker-api.onrender.com/api/*
+        destination: https://habittracker-api-3y3m.onrender.com/api/*
       # Single page application: every other path is handled by React Router.
       - type: rewrite
         source: /*
