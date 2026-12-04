@@ -10,12 +10,13 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { GoalFormModal } from '../components/forms'
 import { useToast } from '../components/Toast'
 import useDebounce from '../utils/useDebounce'
+import useQueryState from '../utils/useQueryState'
 
 export default function GoalsPage() {
   const toast = useToast()
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(6)
+  // Page, page size and search are in the URL: /goals?page=2&pageSize=12&search=...
+  const [{ search, page, pageSize }, setQuery] = useQueryState({ search: '', page: 1, pageSize: 6 })
+  const setPage = (value, replace = false) => setQuery({ page: value }, { replace })
   const [data, setData] = useState(null)
   // Which modal is open: { type: 'create' | 'edit' | 'delete', goal }
   const [modal, setModal] = useState(null)
@@ -34,13 +35,11 @@ export default function GoalsPage() {
   }, [load])
 
   const changeSearch = (event) => {
-    setSearch(event.target.value)
-    setPage(1)
+    setQuery({ search: event.target.value, page: 1 }, { replace: true })
   }
 
   const changePageSize = (event) => {
-    setPageSize(Number(event.target.value))
-    setPage(1)
+    setQuery({ pageSize: Number(event.target.value), page: 1 })
   }
 
   const create = async (form) => {

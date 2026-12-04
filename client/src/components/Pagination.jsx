@@ -1,6 +1,13 @@
+import { useEffect } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 export default function Pagination({ page, totalPages, totalCount, onChange }) {
+  // A page number from the URL that no longer exists (e.g. ?page=9 or the last item was deleted)
+  // is replaced with the last page; `true` = replace the history entry instead of adding one.
+  useEffect(() => {
+    if (totalPages > 0 && page > totalPages) onChange(totalPages, true)
+  }, [page, totalPages, onChange])
+
   if (!totalCount) return null
 
   return (

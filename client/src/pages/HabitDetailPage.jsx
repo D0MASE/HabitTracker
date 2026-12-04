@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarCheck, CalendarDays, Coins, Gift, Pencil, Plus, Trash2 } from 'lucide-react'
 import { completionsApi, goalsApi, habitsApi } from '../api/endpoints'
@@ -12,6 +12,7 @@ import { CompletionFormModal } from '../components/forms'
 import { useToast } from '../components/Toast'
 import { NotFoundPage } from './ErrorPages'
 import { formatDate, formatMoney, toDateInput } from '../utils/format'
+import useQueryState from '../utils/useQueryState'
 
 export default function HabitDetailPage() {
   const { goalId, habitId } = useParams()
@@ -20,8 +21,11 @@ export default function HabitDetailPage() {
   const [habit, setHabit] = useState(null)
   const [notFound, setNotFound] = useState(false)
   const [completions, setCompletions] = useState(null)
-  const [range, setRange] = useState({ from: '', to: '' })
-  const [page, setPage] = useState(1)
+  // Date range and page are in the URL: ...?from=2026-11-01&to=2026-11-30&page=2
+  const [query, setQuery] = useQueryState({ from: '', to: '', page: 1 })
+  const { page } = query
+  const range = useMemo(() => ({ from: query.from, to: query.to }), [query.from, query.to])
+  const setPage = (value, replace = false) => setQuery({ page: value }, { replace })
   const [modal, setModal] = useState(null)
 
   useEffect(() => {
@@ -50,8 +54,7 @@ export default function HabitDetailPage() {
   if (!habit) return <Spinner />
 
   const changeRange = (event) => {
-    setRange({ ...range, [event.target.name]: event.target.value })
-    setPage(1)
+    setQuery({ [event.target.name]: event.target.value, page: 1 })
   }
 
   const create = async (form) => {
@@ -132,7 +135,7 @@ export default function HabitDetailPage() {
             onChange={changeRange} />
         </div>
         {(range.from || range.to) && (
-          <button type="button" className="btn btn--ghost" onClick={() => { setRange({ from: '', to: '' }); setPage(1) }}>
+          <button type="button" className="btn btn--ghost" onClick={() => setQuery({ from: '', to: '', page: 1 })}>
             Išvalyti
           </button>
         )}

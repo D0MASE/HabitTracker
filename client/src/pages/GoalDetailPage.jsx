@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CalendarCheck, Coins, Gift, ListChecks, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { completionsApi, goalsApi, habitsApi } from '../api/endpoints'
@@ -12,6 +12,7 @@ import { GoalFormModal, HabitFormModal } from '../components/forms'
 import { useToast } from '../components/Toast'
 import { NotFoundPage } from './ErrorPages'
 import useDebounce from '../utils/useDebounce'
+import useQueryState from '../utils/useQueryState'
 import { formatMoney, toDateInput } from '../utils/format'
 
 export default function GoalDetailPage() {
@@ -21,8 +22,13 @@ export default function GoalDetailPage() {
   const [goal, setGoal] = useState(null)
   const [notFound, setNotFound] = useState(false)
   const [habits, setHabits] = useState(null)
-  const [filters, setFilters] = useState({ search: '', minDailyReward: '', maxDailyReward: '' })
-  const [page, setPage] = useState(1)
+  // Filters and page are in the URL: /goals/1?minDailyReward=1&page=2
+  const [query, setQuery] = useQueryState({ search: '', minDailyReward: '', maxDailyReward: '', page: 1 })
+  const { page } = query
+  const filters = useMemo(
+    () => ({ search: query.search, minDailyReward: query.minDailyReward, maxDailyReward: query.maxDailyReward }),
+    [query.search, query.minDailyReward, query.maxDailyReward])
+  const setPage = (value, replace = false) => setQuery({ page: value }, { replace })
   const [modal, setModal] = useState(null)
   const debouncedFilters = useDebounce(filters)
 
@@ -48,8 +54,7 @@ export default function GoalDetailPage() {
   if (!goal) return <Spinner />
 
   const updateFilter = (event) => {
-    setFilters({ ...filters, [event.target.name]: event.target.value })
-    setPage(1)
+    setQuery({ [event.target.name]: event.target.value, page: 1 }, { replace: true })
   }
 
   const updateGoal = async (form) => {

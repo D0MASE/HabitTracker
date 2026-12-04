@@ -9,6 +9,7 @@ import EmptyState from '../components/EmptyState'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
 import useDebounce from '../utils/useDebounce'
+import useQueryState from '../utils/useQueryState'
 import { ROLE_LABELS } from '../utils/format'
 
 const ROLES = Object.keys(ROLE_LABELS)
@@ -17,9 +18,8 @@ const ROLES = Object.keys(ROLE_LABELS)
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth()
   const toast = useToast()
-  const [search, setSearch] = useState('')
-  const [roleFilter, setRoleFilter] = useState('')
-  const [page, setPage] = useState(1)
+  const [{ search, role: roleFilter, page }, setQuery] = useQueryState({ search: '', role: '', page: 1 })
+  const setPage = (value, replace = false) => setQuery({ page: value }, { replace })
   const [data, setData] = useState(null)
   const [toDelete, setToDelete] = useState(null)
   const debouncedSearch = useDebounce(search)
@@ -62,13 +62,13 @@ export default function AdminUsersPage() {
           <div className="input-with-icon">
             <Search size={18} />
             <input id="user-search" type="search" className="input" placeholder="El. paštas arba slapyvardis"
-              value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
+              value={search} onChange={(event) => setQuery({ search: event.target.value, page: 1 }, { replace: true })} />
           </div>
         </div>
         <div className="field">
           <label htmlFor="role-filter" className="sr-only">Rolė</label>
           <select id="role-filter" className="input" value={roleFilter}
-            onChange={(event) => { setRoleFilter(event.target.value); setPage(1) }}>
+            onChange={(event) => setQuery({ role: event.target.value, page: 1 })}>
             <option value="">Visos rolės</option>
             {ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
           </select>

@@ -8,12 +8,13 @@ import EmptyState from '../components/EmptyState'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
 import useDebounce from '../utils/useDebounce'
+import useQueryState from '../utils/useQueryState'
 
 /** Moderator / Admin: goals of ALL users, with removal of inappropriate ones. */
 export default function ModerationPage() {
   const toast = useToast()
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
+  const [{ search, page }, setQuery] = useQueryState({ search: '', page: 1 })
+  const setPage = (value, replace = false) => setQuery({ page: value }, { replace })
   const [data, setData] = useState(null)
   const [toDelete, setToDelete] = useState(null)
   const debouncedSearch = useDebounce(search)
@@ -46,7 +47,7 @@ export default function ModerationPage() {
           <div className="input-with-icon">
             <Search size={18} />
             <input id="moderation-search" type="search" className="input" placeholder="Ieškoti tikslų"
-              value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
+              value={search} onChange={(event) => setQuery({ search: event.target.value, page: 1 }, { replace: true })} />
           </div>
         </div>
       </div>
