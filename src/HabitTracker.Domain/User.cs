@@ -6,16 +6,37 @@ public class User
     public string Email { get; private set; }
     public string PasswordHash { get; private set; }
     public string NickName { get; private set; }
+    public UserRole Role { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+
     private readonly List<Goal> _goals = new();
 
     public IReadOnlyCollection<Goal> Goals => _goals.AsReadOnly();
 
+    // New accounts always get the lowest role. A role can only be raised by an admin (ChangeRole),
+    // never by the user during registration -> no privilege escalation.
     public User(string email, string passwordHash, string nickName)
     {
         Email = NormalizeEmail(email);
         PasswordHash = CheckPasswordHash(passwordHash);
         NickName = CheckNickName(nickName);
+        Role = UserRole.User;
+        CreatedAt = DateTime.UtcNow;
+    }
 
+    public void ChangeRole(UserRole role)
+    {
+        if (!Enum.IsDefined(role))
+        {
+            throw new DomainException("Unknown role.");
+        }
+
+        Role = role;
+    }
+
+    public void ChangePasswordHash(string passwordHash)
+    {
+        PasswordHash = CheckPasswordHash(passwordHash);
     }
 
     public void ChangeEmail(string newEmail)

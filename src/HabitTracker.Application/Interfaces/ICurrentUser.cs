@@ -1,10 +1,16 @@
+using HabitTracker.Domain;
+
 namespace HabitTracker.Application.Interfaces;
 
 /// <summary>
-/// Who is making the request. Lab 1 uses a demo user;
-/// Lab 2 will read the id from the JWT token instead.
+/// The logged-in user of the current request. The values come from the validated JWT,
+/// never from the request body or URL, so a client cannot pretend to be someone else.
 /// </summary>
 public interface ICurrentUser
 {
     int UserId { get; }
+
+    UserRole Role { get; }
+
+    Guid SessionId { get; }
 }

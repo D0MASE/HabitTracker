@@ -1,3 +1,4 @@
+﻿using HabitTracker.Application.Interfaces;
 using HabitTracker.Domain;
 using HabitTracker.Persistence.Data;
 using Microsoft.EntityFrameworkCore;
@@ -5,37 +6,76 @@ using Microsoft.EntityFrameworkCore;
 namespace HabitTracker.Persistence.Seeding;
 
 /// <summary>
-/// Fills an empty database with meaningful demo data:
-/// 1 user, 5 goals, 10 habits and ~200 completions over the last 4 weeks.
-/// Runs only once: if the demo user already exists, nothing is added.
+/// Fills the database with test accounts (one per role) and meaningful demo data:
+/// demo user - 5 goals, 10 habits and ~200 completions over the last 4 weeks;
+/// second user - 1 goal (to show that users cannot see each other's data).
+/// Safe to run on every start: existing accounts are not duplicated.
 /// </summary>
 internal static class DatabaseSeeder
 {
     public const string DemoUserEmail = "demo@habittracker.lt";
 
+    // Lab 1 had no login, so the demo user was created with this placeholder instead of a real hash.
+    private const string Lab1PlaceholderHash = "lab1-demo-user-without-login";
+
     private const int DaysOfHistory = 28;
 
-    public static async Task<int> SeedAsync(HabitTrackerDbContext dbContext, CancellationToken cancellationToken)
-    {
-        User? existingUser = await dbContext.Users
-            .FirstOrDefaultAsync(user => user.Email == DemoUserEmail, cancellationToken);
-        if (existingUser is not null)
-        {
-            return existingUser.Id;
-        }
+    private static readonly (string Email, string NickName, UserRole Role)[] SeedAccounts =
+    [
+        (DemoUserEmail, "Demo", UserRole.User),
+        ("jonas@habittracker.lt", "Jonas", UserRole.User),
+        ("moderatorius@habittracker.lt", "Moderatorius", UserRole.Moderator),
+        ("admin@habittracker.lt", "Administratorius", UserRole.Admin)
+    ];
 
+    public static async Task SeedAsync(
+        HabitTrackerDbContext dbContext, IPasswordHasher passwordHasher, string seedPassword,
+        CancellationToken cancellationToken)
+    {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        // Login is added in Lab 2, so the password hash is only a placeholder here.
-        User user = new User(DemoUserEmail, "lab1-demo-user-without-login", "Demo");
-        dbContext.Users.Add(user);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        foreach (var account in SeedAccounts)
+        {
+            User? user = await dbContext.Users
+                .FirstOrDefaultAsync(existing => existing.Email == account.Email, cancellationToken);
 
+            if (user is not null)
+            {
+                if (user.PasswordHash == Lab1PlaceholderHash)
+                {
+                    user.ChangePasswordHash(passwordHasher.Hash(seedPassword));
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                }
+
+                continue;
+            }
+
+            user = new User(account.Email, passwordHasher.Hash(seedPassword), account.NickName);
+            user.ChangeRole(account.Role);
+            dbContext.Users.Add(user);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            if (account.Email == DemoUserEmail)
+            {
+                await AddGoalsAsync(dbContext, user.Id, SeedGoals, cancellationToken);
+            }
+            else if (account.Role == UserRole.User)
+            {
+                await AddGoalsAsync(dbContext, user.Id, SecondUserGoals, cancellationToken);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task AddGoalsAsync(
+        HabitTrackerDbContext dbContext, int userId, SeedGoal[] seedGoals, CancellationToken cancellationToken)
+    {
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
 
-        foreach (SeedGoal seedGoal in SeedGoals)
+        foreach (SeedGoal seedGoal in seedGoals)
         {
-            Goal goal = new Goal(user.Id, seedGoal.Name, seedGoal.Description);
+            Goal goal = new Goal(userId, seedGoal.Name, seedGoal.Description);
             dbContext.Goals.Add(goal);
             await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -51,9 +91,6 @@ internal static class DatabaseSeeder
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        return user.Id;
     }
 
     private static void AddCompletions(HabitTrackerDbContext dbContext, int habitId, SeedHabit seedHabit, DateOnly today)
@@ -176,6 +213,21 @@ internal static class DatabaseSeeder
                     2.00m, 5.00m,
                     daysAgo => daysAgo % 6 != 3,
                     ["Atsisakiau kavos išsinešti.", "Nupirkau tik tai, kas buvo sąraše."])
+            ])
+    ];
+
+    private static readonly SeedGoal[] SecondUserGoals =
+    [
+        new SeedGoal(
+            "Išmokti programuoti C#",
+            "Kasdien spręsti po vieną užduotį.",
+            [
+                new SeedHabit(
+                    "Išspręsti vieną užduotį",
+                    "Viena užduotis iš uždavinyno arba LeetCode.",
+                    2.00m, 5.00m,
+                    daysAgo => daysAgo % 2 == 0,
+                    ["Užduotis apie masyvus.", "Rekursija."])
             ])
     ];
 }

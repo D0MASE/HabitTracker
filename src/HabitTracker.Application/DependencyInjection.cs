@@ -11,6 +11,12 @@ public static class DependencyInjection
         services.AddScoped<HabitService>();
         services.AddScoped<HabitCompletionService>();
         services.AddScoped<DashboardService>();
+        services.AddScoped<AuthService>();
+        services.AddScoped<UserAdminService>();
+        services.AddScoped<ModerationService>();
+
+        // Current time comes through TimeProvider, so token expiry logic can be tested with a fake clock.
+        services.AddSingleton(TimeProvider.System);
 
         return services;
     }

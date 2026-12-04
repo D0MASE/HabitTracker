@@ -35,5 +35,23 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .Property(user => user.NickName)
             .HasMaxLength(50)
             .IsRequired();
+
+        // Stored as text ("Admin"), so the database is readable and enum numbers can change safely.
+        builder
+            .Property(user => user.Role)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .IsRequired();
+
+        builder
+            .Property(user => user.CreatedAt)
+            .IsRequired();
+
+        builder
+            .HasMany<UserSession>()
+            .WithOne(session => session.User)
+            .HasForeignKey(session => session.UserId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

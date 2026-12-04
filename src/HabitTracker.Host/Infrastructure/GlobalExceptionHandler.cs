@@ -1,4 +1,4 @@
-using HabitTracker.Application.Exceptions;
+﻿using HabitTracker.Application.Exceptions;
 using HabitTracker.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -7,7 +7,7 @@ namespace HabitTracker.Host.Infrastructure;
 
 /// <summary>
 /// Turns known exceptions into correct HTTP status codes (ProblemDetails JSON):
-/// DomainException -> 400, ConflictException -> 409, everything unexpected -> 500 without internal details.
+/// DomainException -> 400, ForbiddenException -> 403, ConflictException -> 409, everything unexpected -> 500 without internal details.
 /// </summary>
 public sealed class GlobalExceptionHandler : IExceptionHandler
 {
@@ -33,6 +33,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         {
             DomainException => (StatusCodes.Status400BadRequest, "Validation error"),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict"),
+            ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             BadHttpRequestException badRequest => (badRequest.StatusCode, "Bad request"),
             _ => (StatusCodes.Status500InternalServerError, "Server error")
         };

@@ -18,22 +18,29 @@ public static class DependencyInjection
         services.AddScoped<IGoalRepository, GoalRepository>();
         services.AddScoped<IHabitRepository, HabitRepository>();
         services.AddScoped<IHabitCompletionRepository, HabitCompletionRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserSessionRepository, UserSessionRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;
     }
 
     /// <summary>
-    /// Applies pending migrations and fills the database with demo data.
-    /// Returns the demo user's id (used instead of a logged-in user in Lab 1).
+    /// Applies pending migrations. When a seed password is given, also creates the test accounts
+    /// (demo, jonas, moderatorius, admin @habittracker.lt) and demo data.
     /// </summary>
-    public static async Task<int> InitializeDatabaseAsync(
-        this IServiceProvider services, CancellationToken cancellationToken = default)
+    public static async Task InitializeDatabaseAsync(
+        this IServiceProvider services, string? seedPassword, CancellationToken cancellationToken = default)
     {
         using IServiceScope scope = services.CreateScope();
         HabitTrackerDbContext dbContext = scope.ServiceProvider.GetRequiredService<HabitTrackerDbContext>();
 
         await dbContext.Database.MigrateAsync(cancellationToken);
-        return await DatabaseSeeder.SeedAsync(dbContext, cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(seedPassword))
+        {
+            IPasswordHasher passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+            await DatabaseSeeder.SeedAsync(dbContext, passwordHasher, seedPassword, cancellationToken);
+        }
     }
 }

@@ -52,6 +52,36 @@ internal sealed class GoalRepository : IGoalRepository
             .ToPageAsync(page, pageSize, cancellationToken);
     }
 
+    public async Task<Goal?> GetByIdForModerationAsync(int goalId, CancellationToken cancellationToken)
+    {
+        return await _dbContext.Goals.FirstOrDefaultAsync(goal => goal.Id == goalId, cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Goal> Items, int TotalCount)> GetPageForModerationAsync(
+        int? userId, string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        IQueryable<Goal> query = _dbContext.Goals
+            .AsNoTracking()
+            .Include(goal => goal.User);
+
+        if (userId is not null)
+        {
+            query = query.Where(goal => goal.UserId == userId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string term = search.Trim().ToLower();
+            query = query.Where(goal =>
+                goal.Name.ToLower().Contains(term)
+                || (goal.Description != null && goal.Description.ToLower().Contains(term)));
+        }
+
+        return await query
+            .OrderBy(goal => goal.Id)
+            .ToPageAsync(page, pageSize, cancellationToken);
+    }
+
     public async Task AddAsync(Goal goal, CancellationToken cancellationToken)
     {
         await _dbContext.Goals.AddAsync(goal, cancellationToken);

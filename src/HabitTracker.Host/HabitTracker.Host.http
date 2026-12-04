@@ -1,24 +1,42 @@
 @baseUrl = http://localhost:5073
 
 # Full request set with tests: postman/HabitTracker.postman_collection.json
-# Ids below depend on your database: take real ones from GET /api/goals.
+# 1) Run the login request, 2) copy "accessToken" from the response into @token below.
+
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "demo@habittracker.lt",
+  "password": "Demo123!"
+}
+
+###
+
+@token = paste-access-token-here
+
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+
+###
 
 GET {{baseUrl}}/api/goals?page=1&pageSize=5
-Accept: application/json
-
-###
-
-GET {{baseUrl}}/api/goals/1/habits
-Accept: application/json
-
-###
-
-GET {{baseUrl}}/api/goals/1/habits/1/completions?pageSize=7
-Accept: application/json
+Authorization: Bearer {{token}}
 
 ###
 
 GET {{baseUrl}}/api/dashboard
-Accept: application/json
+Authorization: Bearer {{token}}
+
+###
+
+# 403 for the demo user (role User), 200 for admin@habittracker.lt
+GET {{baseUrl}}/api/admin/users
+Authorization: Bearer {{token}}
+
+###
+
+POST {{baseUrl}}/api/auth/logout
+Authorization: Bearer {{token}}
 
 ###

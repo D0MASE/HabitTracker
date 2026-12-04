@@ -212,3 +212,24 @@ Diegimo diagramoje pavaizduoti pagrindiniai sistemos komponentai:
 Ryšys tarp kliento naršyklės ir API vykdomas naudojant HTTPS.
 
 Ryšys tarp .NET aplinkos ir MySQL serverio vykdomas naudojant TCP/IP.
+
+## Paleidimas (kūrimo aplinka)
+
+1. PostgreSQL prisijungimas: `ConnectionStrings:Default` faile `src/HabitTracker.Host/appsettings.Development.json` (failas neįtrauktas į git).
+2. JWT pasirašymo raktas (bent 32 baitai) laikomas ne kode, o `appsettings.Development.json` (`Jwt:Key`, failas neįtrauktas į git) arba user-secrets:
+
+   ```powershell
+   dotnet user-secrets set "Jwt:Key" "<atsitiktinis ilgas raktas>" --project src/HabitTracker.Host
+   ```
+
+   Serveryje raktas nurodomas aplinkos kintamuoju `Jwt__Key`. Be rakto programa nepasileidžia.
+3. Paleidus API automatiškai pritaikomos migracijos ir sukuriamos testinės paskyros (Development aplinkoje slaptažodis `Demo123!`, kitur nurodomas `Seed__Password`):
+
+   | El. paštas | Rolė |
+   |---|---|
+   | demo@habittracker.lt | User (su demo duomenimis) |
+   | jonas@habittracker.lt | User |
+   | moderatorius@habittracker.lt | Moderator |
+   | admin@habittracker.lt | Admin |
+
+4. Visi endpoint'ai su testais: `postman/HabitTracker.postman_collection.json` (Collection Runner).
