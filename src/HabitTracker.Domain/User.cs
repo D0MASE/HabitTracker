@@ -31,12 +31,12 @@ public class User
     {
         if (string.IsNullOrWhiteSpace(email))
         {
-            throw new ArgumentException("Email cannot be null or whitespace.", nameof(email));
+            throw new DomainException("Email cannot be null or whitespace.");
         }
         email = email.Trim().ToLowerInvariant();
 
         if (!System.Net.Mail.MailAddress.TryCreate(email, out _))
-            throw new ArgumentException("Invalid email format.");
+            throw new DomainException("Invalid email format.");
 
         return email;
     }
@@ -44,7 +44,7 @@ public class User
     private string CheckNickName(string nickName)
     {
         if (string.IsNullOrWhiteSpace(nickName))
-            throw new ArgumentException("Nickname cannot be empty.");
+            throw new DomainException("Nickname cannot be empty.");
 
         return nickName.Trim();
     }
@@ -52,7 +52,7 @@ public class User
     {
         if (string.IsNullOrWhiteSpace(passwordHash))
         {
-            throw new ArgumentException("Password cannot be null or whitespace.");
+            throw new DomainException("Password cannot be null or whitespace.");
         }
         return passwordHash;
     }

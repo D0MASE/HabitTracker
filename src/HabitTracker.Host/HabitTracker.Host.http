@@ -1,6 +1,24 @@
-@HabitTracker.Host_HostAddress = http://localhost:5073
+@baseUrl = http://localhost:5073
 
-GET {{HabitTracker.Host_HostAddress}}/weatherforecast/
+# Full request set with tests: postman/HabitTracker.postman_collection.json
+# Ids below depend on your database: take real ones from GET /api/goals.
+
+GET {{baseUrl}}/api/goals?page=1&pageSize=5
+Accept: application/json
+
+###
+
+GET {{baseUrl}}/api/goals/1/habits
+Accept: application/json
+
+###
+
+GET {{baseUrl}}/api/goals/1/habits/1/completions?pageSize=7
+Accept: application/json
+
+###
+
+GET {{baseUrl}}/api/dashboard
 Accept: application/json
 
 ###

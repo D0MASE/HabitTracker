@@ -1,11 +1,14 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using HabitTracker.Domain;
 
 namespace HabitTracker.Application.Models.Goals;
 
-public sealed class GoalQuery
+/// <summary>
+/// GET /api/goals?page=1&amp;pageSize=10&amp;search=knyg
+/// </summary>
+public sealed class GoalQuery : PageQuery
 {
-    [Range(1, 10000)]
-    public int Page { get; init; } = 1;
-    [Range(1, 100)]
-    public int PageSize { get; init; } = 10;
+    // Searches in goal name and description (case-insensitive).
+    [MaxLength(Goal.NameMaxLength)]
+    public string? Search { get; init; }
 }

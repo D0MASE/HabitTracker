@@ -13,32 +13,48 @@ internal sealed class GoalRepository : IGoalRepository
     {
         _dbContext = dbContext;
     }
-    public async Task AddAsync(Goal goal, CancellationToken cancellationToken)
-    {
-        await _dbContext.Goals
-            .AddAsync(goal, cancellationToken);
-    }
 
-    public async Task<Goal?> GetByIdAsync(int goalId, CancellationToken cancellationToken)
+    public async Task<Goal?> GetByIdAsync(int userId, int goalId, CancellationToken cancellationToken)
     {
         return await _dbContext.Goals
-            .FirstOrDefaultAsync(goal => goal.Id == goalId, cancellationToken);
+            .FirstOrDefaultAsync(goal => goal.Id == goalId && goal.UserId == userId, cancellationToken);
     }
 
-    public async Task<(IReadOnlyList<Goal> Items, int TotalCount)> GetPageByUserIdAsync(int userId, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<bool> ExistsAsync(int userId, int goalId, CancellationToken cancellationToken)
+    {
+        return await _dbContext.Goals
+            .AnyAsync(goal => goal.Id == goalId && goal.UserId == userId, cancellationToken);
+    }
+
+    public async Task<int> CountByUserIdAsync(int userId, CancellationToken cancellationToken)
+    {
+        return await _dbContext.Goals.CountAsync(goal => goal.UserId == userId, cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Goal> Items, int TotalCount)> GetPageByUserIdAsync(
+        int userId, string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
         IQueryable<Goal> query = _dbContext.Goals
+            .AsNoTracking()
             .Where(goal => goal.UserId == userId);
 
-        int totalCount = await query.CountAsync(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            // Filtering happens in SQL (WHERE ...), the value is sent as a parameter -> no SQL injection.
+            string term = search.Trim().ToLower();
+            query = query.Where(goal =>
+                goal.Name.ToLower().Contains(term)
+                || (goal.Description != null && goal.Description.ToLower().Contains(term)));
+        }
 
-        List<Goal> items = await query
+        return await query
             .OrderBy(goal => goal.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
+            .ToPageAsync(page, pageSize, cancellationToken);
+    }
 
-        return (items, totalCount);
+    public async Task AddAsync(Goal goal, CancellationToken cancellationToken)
+    {
+        await _dbContext.Goals.AddAsync(goal, cancellationToken);
     }
 
     public void Remove(Goal goal)

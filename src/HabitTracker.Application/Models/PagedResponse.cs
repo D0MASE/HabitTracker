@@ -10,4 +10,6 @@ public sealed class PagedResponse<T>
     public required int TotalCount { get; init; }
 
     public int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize);
+
+    public List<LinkDto> Links { get; } = new();
 }

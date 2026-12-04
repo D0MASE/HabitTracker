@@ -18,7 +18,7 @@ public sealed class HabitConfiguration : IEntityTypeConfiguration<Habit>
 
         builder
             .Property(habit => habit.Name)
-            .HasMaxLength(100)
+            .HasMaxLength(Habit.NameMaxLength)
             .IsRequired();
 
         builder

@@ -9,17 +9,32 @@ public sealed class GoalService
 {
     private readonly IGoalRepository _goalRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUser _currentUser;
 
-    public GoalService(IGoalRepository goalRepository, IUnitOfWork unitOfWork)
+    public GoalService(IGoalRepository goalRepository, IUnitOfWork unitOfWork, ICurrentUser currentUser)
     {
         _goalRepository = goalRepository;
         _unitOfWork = unitOfWork;
+        _currentUser = currentUser;
+    }
+
+    public async Task<PagedResponse<GoalResponse>> GetAllAsync(GoalQuery query, CancellationToken cancellationToken)
+    {
+        var (goals, totalCount) = await _goalRepository.GetPageByUserIdAsync(
+            _currentUser.UserId, query.Search, query.Page, query.PageSize, cancellationToken);
+
+        return new PagedResponse<GoalResponse>
+        {
+            Items = goals.Select(goal => ToResponse(goal)).ToList(),
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
     }
 
     public async Task<GoalResponse?> GetByIdAsync(int goalId, CancellationToken cancellationToken)
     {
-        Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
-
+        Goal? goal = await _goalRepository.GetByIdAsync(_currentUser.UserId, goalId, cancellationToken);
         if (goal is null)
         {
             return null;
@@ -28,30 +43,19 @@ public sealed class GoalService
         return ToResponse(goal);
     }
 
-    public async Task<GoalResponse> CreateAsync(int userId, CreateGoalRequest request, CancellationToken cancellationToken)
+    public async Task<GoalResponse> CreateAsync(CreateGoalRequest request, CancellationToken cancellationToken)
     {
-        Goal goal = new Goal(userId, request.Name, request.Description);
+        Goal goal = new Goal(_currentUser.UserId, request.Name, request.Description);
 
         await _goalRepository.AddAsync(goal, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ToResponse(goal);
     }
-    public async Task<bool> DeleteAsync(int goalId, CancellationToken cancellationToken)
-    {
-        Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
-        if (goal is null)
-        {
-            return false;
-        }
-        _goalRepository.Remove(goal);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return true;
-    }
 
     public async Task<GoalResponse?> UpdateAsync(int goalId, UpdateGoalRequest request, CancellationToken cancellationToken)
     {
-        Goal? goal = await _goalRepository.GetByIdAsync(goalId, cancellationToken);
+        Goal? goal = await _goalRepository.GetByIdAsync(_currentUser.UserId, goalId, cancellationToken);
         if (goal is null)
         {
             return null;
@@ -65,19 +69,18 @@ public sealed class GoalService
         return ToResponse(goal);
     }
 
-    public async Task<PagedResponse<GoalResponse>> GetAllAsync(
-    int userId, GoalQuery query, CancellationToken cancellationToken)
+    public async Task<bool> DeleteAsync(int goalId, CancellationToken cancellationToken)
     {
-        var (goals, totalCount) = await _goalRepository.GetPageByUserIdAsync(
-            userId, query.Page, query.PageSize, cancellationToken);
-
-        return new PagedResponse<GoalResponse>
+        Goal? goal = await _goalRepository.GetByIdAsync(_currentUser.UserId, goalId, cancellationToken);
+        if (goal is null)
         {
-            Items = goals.Select(goal => ToResponse(goal)).ToList(),
-            Page = query.Page,
-            PageSize = query.PageSize,
-            TotalCount = totalCount
-        };
+            return false;
+        }
+
+        // Habits and their completions are removed by the database (ON DELETE CASCADE).
+        _goalRepository.Remove(goal);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     private static GoalResponse ToResponse(Goal goal)

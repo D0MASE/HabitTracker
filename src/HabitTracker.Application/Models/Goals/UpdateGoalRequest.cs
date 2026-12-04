@@ -1,8 +1,5 @@
-﻿using HabitTracker.Domain;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.Text;
+﻿using System.ComponentModel.DataAnnotations;
+using HabitTracker.Domain;
 
 namespace HabitTracker.Application.Models.Goals;
 
